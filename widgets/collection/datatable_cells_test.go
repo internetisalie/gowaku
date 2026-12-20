@@ -183,6 +183,64 @@ func TestDataTable_CellKindsLongTextStaysInTheCell(t *testing.T) {
 	}
 }
 
+// glyphsIn returns the glyph runs of ops that start inside box.
+func glyphsIn(list []paint.Op, box geom.Rect) []paint.Op {
+	var out []paint.Op
+	for _, op := range list {
+		if op.Kind == paint.OpGlyphs && op.Origin.X >= box.X && op.Origin.X < box.X+box.W && op.Origin.Y >= box.Y && op.Origin.Y < box.Y+box.H {
+			out = append(out, op)
+		}
+	}
+	return out
+}
+
+func TestDataTable_LongTextEndsInAnEllipsis(t *testing.T) {
+	long := "/home/user/projects/a path far too long for the cell it is in"
+	cols := []TableColumn[device]{
+		{Title: "Path", Width: 100, Text: func(device) string { return long }},
+		{Title: "Size", Width: 100, Text: func(device) string { return long }, Trailing: true},
+		{Title: "Name", Width: 100, Text: func(d device) string { return d.name }, Trailing: true},
+	}
+	tree := tableTree(t, Table[device]{Rows: devices(3), Columns: cols, Select: TableSelectNone})
+	r := tableOf(t, tree)
+	dots := r.shaper.Shape("…", r.body).Layout(geom.Inf).Runs()
+	if len(dots) != 1 || len(dots[0].Glyphs) != 1 || dots[0].Glyphs[0].ID == 0 {
+		t.Fatalf("the font has no ellipsis: %+v", dots)
+	}
+	ellipsis, ellipsisW := dots[0].Glyphs[0].ID, r.shaper.Shape("…", r.body).Layout(geom.Inf).Size().W
+	list := wtest.Ops(tree, tableScreen)
+	for j := range 2 {
+		box := cellBox(0, j)
+		runs := glyphsIn(list, box)
+		if len(runs) == 0 {
+			t.Fatalf("column %d paints no text", j)
+		}
+		last := runs[len(runs)-1]
+		g := last.Glyphs.Glyphs[len(last.Glyphs.Glyphs)-1]
+		if g.ID != ellipsis {
+			t.Errorf("column %d: the text ends in glyph %d, want the ellipsis %d", j, g.ID, ellipsis)
+		}
+		if end := last.Origin.X + g.X + ellipsisW; end > box.X+box.W-tablePadding+0.5 {
+			t.Errorf("column %d: the text ends at %v, past the room of the cell", j, end)
+		}
+		if first := runs[0].Origin.X + runs[0].Glyphs.Glyphs[0].X; first < box.X+tablePadding-0.5 {
+			t.Errorf("column %d: the text starts at %v, before the room of the cell", j, first)
+		}
+	}
+	// A trailing cell whose text fits still ends at the end of its room.
+	name := glyphsIn(list, cellBox(0, 2))
+	if len(name) != 1 {
+		t.Fatalf("got %d runs", len(name))
+	}
+	if end := name[0].Origin.X + r.layoutOf("Device 0", styleCell).Size().W; geom.Abs32(end-(cellBox(0, 2).X+100-tablePadding)) > 0.5 {
+		t.Errorf("the short trailing text ends at %v", end)
+	}
+	// The cell still holds all of its text.
+	if cell := wtest.RolesOf(tree.Semantics(), semantics.RoleGridCell)[0]; cell.Label != long {
+		t.Errorf("a screen reader reads %q", cell.Label)
+	}
+}
+
 func TestDataTable_CheckBoxToggles(t *testing.T) {
 	ctrl := &TableController{}
 	type check struct {

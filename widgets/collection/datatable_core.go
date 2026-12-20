@@ -16,6 +16,9 @@ type tableCol struct {
 	model      int
 	title      string
 	width, min float32
+	// sizing is TableColumn.Sizing, or ColumnFixed once the user gave the
+	// column a width.
+	sizing ColumnSizing
 	// left is the start of the column from the start of the first one.
 	left                                     float32
 	trailing, sortable, editable, filterable bool
@@ -40,6 +43,9 @@ type tableConfig struct {
 	sort      TableSort
 	// key names row i by the key of Table.RowKey, or is nil without one.
 	key func(i int) core.Key
+	// remeasure says the rows or the columns are others than at the last
+	// build, which the Auto columns measure again.
+	remeasure bool
 
 	onSort        func(TableSort)
 	onFilter      func(int, TableFilter)
@@ -123,6 +129,9 @@ type tableCore struct {
 	// the number of row objects the last build made for it.
 	viewW, viewH float32
 	pool         int
+	// autoW holds, by column of Table.Columns, the widest an Auto column
+	// measured in the rows that have been in view, padding included.
+	autoW []float32
 
 	hoverSlot, hoverHeader int
 	hoverZone              tableZone
@@ -141,6 +150,12 @@ type tableCore struct {
 	editRow, editCol    int
 	editText, editStart string
 	editSeq             int
+	// post runs a function at the start of the next frame; posted says it
+	// holds the editor that EditCell asked for, request postedSeq of the
+	// controller.
+	post      func(fn func())
+	posted    bool
+	postedSeq int
 
 	filter tableFilterPopup
 
@@ -164,6 +179,7 @@ func newTableCore() tableCore {
 // to it.
 func (c *tableCore) init(base *core.StateBase, src tableSource) {
 	c.base, c.src = base, src
+	c.post = base.Poster()
 	c.vert.StateBase = *base
 	c.horz.StateBase = *base
 	c.vert.InitState()
@@ -193,6 +209,9 @@ func (c *tableCore) dispose() {
 	c.horz.Dispose()
 	if c.ctrl != nil && c.ctrl.view == tableListener(c) {
 		c.ctrl.view = nil
+		// An editor EditCell asked of this table is not one for the next
+		// table of the controller.
+		c.ctrl.asked = false
 	}
 }
 
@@ -243,13 +262,23 @@ func (c *tableCore) build(ctx core.BuildContext, shaper *text.Shaper, cfg tableC
 	c.ctrl.clip(cfg.rows)
 	c.ctrl.remember(cfg.rows, cfg.key)
 	c.order = c.ctrl.displayOrder(c.order, len(c.models))
+	if n := len(c.models); cfg.remeasure || len(c.autoW) != n {
+		if cap(c.autoW) < n {
+			c.autoW = make([]float32, n)
+		}
+		c.autoW = c.autoW[:n]
+		clear(c.autoW)
+	}
 	c.cols = c.cols[:0]
 	c.frozenW = 0
 	var left float32
 	for j, m := range c.order {
 		col := c.models[m]
-		if w := c.ctrl.ColumnWidth(m); w > 0 {
+		if w := c.ctrl.UserColumnWidth(m); w > 0 {
 			col.width = w
+			col.sizing = ColumnFixed
+			// An Auto column measures afresh once it has its sizing back.
+			c.autoW[m] = 0
 		}
 		col.width = max(col.width, col.min)
 		col.left = left
@@ -413,6 +442,10 @@ func (c *tableCore) measured(w, h float32) {
 	c.viewW, c.viewH = w, h
 	c.vert.Metrics = layout.ScrollMetrics{View: float64(c.bodyH()), Content: float64(c.cfg.rows) * float64(c.rowH)}
 	c.vert.Scroller.SetLimit(c.vert.Metrics.Content - c.vert.Metrics.View)
+	if c.ro != nil {
+		c.ro.measureAuto()
+	}
+	c.arrange(w)
 	c.horz.Metrics = layout.ScrollMetrics{View: float64(max(w-c.frozenW, 0)), Content: float64(c.totalW - c.frozenW)}
 	c.horz.Scroller.SetLimit(c.horz.Metrics.Content - c.horz.Metrics.View)
 	if need := c.poolSize(); need != c.pool {
