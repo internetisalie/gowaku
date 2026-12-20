@@ -130,10 +130,8 @@ type tableCore struct {
 	viewW, viewH float32
 	pool         int
 	// autoW holds, by column of Table.Columns, the widest an Auto column
-	// measured in the rows that have been in view, padding included, and
-	// autoGen counts the times they were measured afresh.
-	autoW   []float32
-	autoGen int
+	// measured in the rows that have been in view, padding included.
+	autoW []float32
 
 	hoverSlot, hoverHeader int
 	hoverZone              tableZone
@@ -153,9 +151,11 @@ type tableCore struct {
 	editText, editStart string
 	editSeq             int
 	// post runs a function at the start of the next frame; posted says it
-	// holds the editor that EditCell asked for.
-	post   func(fn func())
-	posted bool
+	// holds the editor that EditCell asked for, request postedSeq of the
+	// controller.
+	post      func(fn func())
+	posted    bool
+	postedSeq int
 
 	filter tableFilterPopup
 
@@ -268,7 +268,6 @@ func (c *tableCore) build(ctx core.BuildContext, shaper *text.Shaper, cfg tableC
 		}
 		c.autoW = c.autoW[:n]
 		clear(c.autoW)
-		c.autoGen++
 	}
 	c.cols = c.cols[:0]
 	c.frozenW = 0
@@ -279,10 +278,7 @@ func (c *tableCore) build(ctx core.BuildContext, shaper *text.Shaper, cfg tableC
 			col.width = w
 			col.sizing = ColumnFixed
 			// An Auto column measures afresh once it has its sizing back.
-			if c.autoW[m] != 0 {
-				c.autoW[m] = 0
-				c.autoGen++
-			}
+			c.autoW[m] = 0
 		}
 		col.width = max(col.width, col.min)
 		col.left = left

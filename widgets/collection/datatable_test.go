@@ -482,6 +482,21 @@ func TestTableController_EditCell(t *testing.T) {
 			t.Errorf("an editor opened: %+v", f)
 		}
 	})
+	t.Run("後の頼みが前の頼みに代わる", func(t *testing.T) {
+		// A second request comes after the layout that handed the first to
+		// the next frame, for a row the table has not built with yet.
+		ctrl.EditCell(0, 0)
+		wtest.Ops(tree, tableScreen)
+		rows = append(rows, track{title: "Later"})
+		state.SetState(func() {})
+		ctrl.EditCell(len(rows)-1, 0)
+		next()
+		next()
+		if f := editor(); f == nil || f.Value != "Later" {
+			t.Fatalf("editor %+v", f)
+		}
+		tableKey(tree, input.KeyEscape, 0)
+	})
 	t.Run("表が去ると頼みも消える", func(t *testing.T) {
 		// The table leaves in the callback that asked: the next table of
 		// the controller does not open the editor.

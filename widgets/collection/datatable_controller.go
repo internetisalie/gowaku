@@ -54,9 +54,11 @@ type TableController struct {
 	// keys follow the selected rows, for a table with keys.
 	keys rowKeys
 	// asked says EditCell asked for the editor of the cell askRow, askCol,
-	// which the next layout of the table opens.
+	// which the next layout of the table opens. askSeq counts the requests,
+	// so that a table tells a request from the one before it.
 	asked          bool
 	askRow, askCol int
+	askSeq         int
 }
 
 // tableListener is what a controller tells about its changes.
@@ -196,10 +198,13 @@ func (c *TableController) SetFocusedCell(row, column int) {
 // The table opens the editor at the start of the frame after its next
 // layout, which comes after the build that is due: a button that adds a row
 // can call EditCell for that row in the same callback that adds it, before
-// the table has built with it. A table that leaves the tree first drops the
-// request. Like the other methods, it runs on the UI goroutine.
+// the table has built with it. A later call replaces the request. A table
+// that leaves the tree first drops the request, also when the same callback
+// replaces the table with a new one on this controller: the request was for
+// the table that left. Like the other methods, it runs on the UI goroutine.
 func (c *TableController) EditCell(row, column int) {
 	c.asked, c.askRow, c.askCol = true, row, column
+	c.askSeq++
 	if v, ok := c.view.(editListener); ok {
 		v.editAsked()
 	}

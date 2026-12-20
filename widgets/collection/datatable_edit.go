@@ -68,13 +68,19 @@ func (c *tableCore) postAsked() {
 	if !c.ctrl.asked || c.posted {
 		return
 	}
-	c.posted = true
+	c.posted, c.postedSeq = true, c.ctrl.askSeq
 	c.post(c.openAsked)
 }
 
-// openAsked opens the editor that TableController.EditCell asked for.
+// openAsked opens the editor that TableController.EditCell asked for. A
+// request made since the layout that posted it waits for the layout after
+// the build it may need, which posts it again.
 func (c *tableCore) openAsked() {
 	c.posted = false
+	if c.ctrl.askSeq != c.postedSeq {
+		c.relayout()
+		return
+	}
 	row, model, ok := c.ctrl.takeEdit()
 	if !ok {
 		return

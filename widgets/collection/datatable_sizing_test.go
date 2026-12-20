@@ -3,6 +3,7 @@ package collection
 import (
 	"testing"
 
+	"github.com/bankai-tensei/gowaku/widgets/basic"
 	"github.com/bankai-tensei/gowaku/widgets/internal/kit"
 	"github.com/bankai-tensei/gowaku/widgets/internal/wtest"
 
@@ -245,6 +246,69 @@ func TestDataTable_AutoFitsTheHeaderAndTheCellsInView(t *testing.T) {
 	ctrl.SetColumnWidth(1, 0)
 	wtest.Ops(tree, tableScreen)
 	check("幅を戻すと測り直す", inView)
+}
+
+func TestDataTable_AutoMeasuresRowCountRowsAgainWhenThereAreFewer(t *testing.T) {
+	ctrl := &TableController{}
+	data := names(41)
+	count := 40
+	var state *wtest.SwapState
+	tree := tableTree(t, wtest.Swap{State: &state, Build: func() core.Widget {
+		return Table[track]{RowCount: count, Row: func(i int) track { return data[i] }, Controller: ctrl,
+			Columns: []TableColumn[track]{{Title: "Title", Sizing: ColumnAuto, Text: func(t track) string { return t.title }}}}
+	}})
+	r := tableOf(t, tree)
+	text := func(s string) float32 { return geom.Ceil32(r.layoutOf(s, styleCell).Size().W + 2*tablePadding) }
+	inView, widest := text(data[2].title), text(data[30].title)
+	tableKey(tree, input.KeyTab, 0)
+	tableKey(tree, input.KeyEnd, input.ModControl)
+	tableKey(tree, input.KeyHome, input.ModControl)
+	for _, st := range []struct {
+		name  string
+		count int
+		want  float32
+	}{
+		{"スクロールで広がる", 40, widest},
+		{"行が増えても縮まない", 41, widest},
+		{"行が減ると測り直す", 35, inView},
+	} {
+		count = st.count
+		state.SetState(func() {})
+		wtest.Ops(tree, tableScreen)
+		if w := ctrl.ColumnWidth(0); w != st.want {
+			t.Errorf("%s: %v wide, want %v", st.name, w, st.want)
+		}
+	}
+}
+
+func TestDataTable_AutoWidgetsFollowAnInPlaceSort(t *testing.T) {
+	ctrl := &TableController{}
+	rows := tracks(30)
+	for i := range rows {
+		rows[i].title = "Row"
+	}
+	rows[20].title = "a title of thirty characters.."
+	var state *wtest.SwapState
+	tree := tableTree(t, wtest.Swap{State: &state, Build: func() core.Widget {
+		return Table[track]{Rows: rows, Controller: ctrl, Columns: []TableColumn[track]{
+			{Title: "W", Sizing: ColumnAuto, Kind: CellWidget, Widget: func(t track) core.Widget {
+				return basic.SizedBox{Width: float32(10 * len(t.title)), Height: 10}
+			}},
+			{Title: "Rest", Sizing: ColumnFill},
+		}}
+	}})
+	want := func(chars int) float32 { return float32(10*chars) + 2*tablePadding }
+	if w := ctrl.ColumnWidth(0); w != want(len("Row")) {
+		t.Fatalf("before the sort: %v wide, want %v", w, want(len("Row")))
+	}
+	// Sorted in place: the same slice, the wide row now first.
+	rows[0], rows[20] = rows[20], rows[0]
+	state.SetState(func() {})
+	wtest.Ops(tree, tableScreen)
+	wtest.Ops(tree, tableScreen)
+	if w := ctrl.ColumnWidth(0); w != want(30) {
+		t.Errorf("after the sort: %v wide, want %v", w, want(30))
+	}
 }
 
 func TestDataTable_AutoBarIsAsWideAsItPaints(t *testing.T) {
