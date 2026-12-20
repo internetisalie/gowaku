@@ -1,7 +1,7 @@
 name: ci
 
-# The test matrix covers the platforms loom-desktop ships: linux/amd64 and
-# darwin/arm64.
+# Tests run on linux/amd64. cross builds darwin/arm64, the other platform
+# loom-desktop ships; its tests need -tags gpu and a GPU.
 
 # Every push and pull request runs, so that ok always reports. The jobs that
 # test skip when only docs changed; see changes.
@@ -39,20 +39,11 @@ jobs:
           fi
 
   # Everything that needs no GPU, the pixel goldens of gpu/soft included.
-  # linux/amd64 on ubuntu-latest and darwin/arm64 on macos-latest, which is
-  # Apple Silicon. Both run with the race detector.
+  # With the race detector.
   test:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            race: -race
-          - os: macos-latest
-            race: -race
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -60,11 +51,11 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       # The pixel goldens take long under the race detector.
-      - run: go test ${{ matrix.race }} -timeout 40m ./...
+      - run: go test -race -timeout 40m ./...
       # The Inspector and the probe of core exist only with -tags gowakudebug
       # (ADR 0073). The test without the tag checks that none of it is linked.
       - run: go vet -tags gowakudebug ./...
-      - run: go test ${{ matrix.race }} -tags gowakudebug ./internal/inspect/ ./core/ .
+      - run: go test -race -tags gowakudebug ./internal/inspect/ ./core/ .
 
   lint:
     needs: changes
