@@ -42,8 +42,9 @@ type TableController struct {
 	// row and col are the cell in focus; row -1 is the header. col counts
 	// the columns of Table.Columns, whatever their order on screen.
 	row, col int
-	// widths holds the width the user gave each column, or zero.
-	widths []float32
+	// widths holds the width the user gave each column, or zero, and sized
+	// the width an Auto or Fill column without one took at the last layout.
+	widths, sized []float32
 	// order lists the columns of Table.Columns in the order they show.
 	order []int
 	// rows is the number of rows at the last build of the table.
@@ -212,20 +213,44 @@ func (c *TableController) takeEdit() (row, column int, ok bool) {
 	return c.askRow, c.askCol, true
 }
 
-// ColumnWidth returns the width the user gave a column of Table.Columns
-// by dragging its edge, or zero if they did not.
+// ColumnWidth returns the width the user gave a column of Table.Columns by
+// dragging its edge, or SetColumnWidth did. For an Auto or Fill column
+// without one, it returns the width the column took at the last layout of the
+// table, which OnColumnsChange already sees; giving that width back to
+// SetColumnWidth fixes the column there. Otherwise it returns zero.
 func (c *TableController) ColumnWidth(column int) float32 {
+	if w := c.userWidth(column); w > 0 {
+		return w
+	}
+	if column < 0 || column >= len(c.sized) {
+		return 0
+	}
+	return c.sized[column]
+}
+
+// userWidth returns the width the user gave a column, or zero.
+func (c *TableController) userWidth(column int) float32 {
 	if column < 0 || column >= len(c.widths) {
 		return 0
 	}
 	return c.widths[column]
 }
 
-// SetColumnWidth sets the width of a column of Table.Columns. Zero goes
-// back to TableColumn.Width.
+// SetColumnWidth sets the width of a column of Table.Columns, which fixes
+// it at that width whatever its TableColumn.Sizing. Zero goes back to
+// TableColumn.Width, or to the sizing of the column.
 func (c *TableController) SetColumnWidth(column int, width float32) {
 	c.setWidth(column, width)
 	c.changed()
+}
+
+// setSized records the width an Auto or Fill column took at a layout, or
+// zero for another column.
+func (c *TableController) setSized(column int, width float32) {
+	for len(c.sized) <= column {
+		c.sized = append(c.sized, 0)
+	}
+	c.sized[column] = width
 }
 
 // setWidth is SetColumnWidth without the rebuild, for a drag that moves the

@@ -191,6 +191,15 @@ func (r *renderTableCell) widgetShown() bool {
 // column line up.
 func (r *renderTableCell) layoutWidget(sz geom.Size) {
 	room := geom.Size{W: max(sz.W-2*tablePadding, 0), H: max(sz.H-2*tableWidgetInset, 0)}
+	c := r.c
+	if col := &c.cols[r.col]; col.sizing == ColumnAuto && r.widgetShown() {
+		// The widget measures with all the width it may take; a column that
+		// grows lays out again at the next frame.
+		natural := core.LayoutChild(r.child, geom.Constraints{MaxW: tableWidgetMax, MaxH: room.H})
+		if c.widen(col.model, natural.W+2*tablePadding) {
+			c.changed()
+		}
+	}
 	csz := core.LayoutChild(r.child, geom.Constraints{MaxW: room.W, MaxH: room.H})
 	x := float32(tablePadding)
 	if r.c.cols[r.col].trailing {

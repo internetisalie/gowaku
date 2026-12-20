@@ -111,12 +111,64 @@ const (
 	TableSelectNone
 )
 
+// ColumnSizing is how a column of a Table takes its width, as the lengths of
+// a WPF DataGrid do: a fixed width, the width of its content, or a share of
+// the rest.
+//
+// It is ColumnFixed (the zero value), ColumnAuto or ColumnFill.
+type ColumnSizing uint8
+
+// The sizings. The zero value is the fixed width of TableColumn.Width.
+const (
+	// ColumnFixed is TableColumn.Width wide.
+	ColumnFixed ColumnSizing = iota
+	// ColumnAuto is as wide as the widest of its header and the cells of the
+	// rows that have been in view, with the padding of a cell at each side.
+	// It measures only those rows, so that a table of millions stays cheap:
+	// it grows as wider rows scroll into view, and is measured again from the
+	// rows in view when Rows changes to another slice or another length, or
+	// RowCount changes. A text measures as the whole text on one line, a badge
+	// as its pill, a dot and a check box as their mark and its text, a bar as
+	// 44 and its text, and a widget as the width it takes when it may be as
+	// wide as 480. The header leaves room for its sort arrow and its filter
+	// button.
+	ColumnAuto
+	// ColumnFill takes the width that the other columns leave in the view of
+	// the table, and follows the view as the table is resized. Several Fill
+	// columns share that width equally. A Fill column is never narrower than
+	// its MinWidth: when the other columns and the MinWidth of every Fill
+	// column are wider than the view, Fill columns are MinWidth wide and the
+	// table scrolls sideways.
+	ColumnFill
+)
+
+// String returns the name of the sizing.
+func (s ColumnSizing) String() string {
+	switch s {
+	case ColumnAuto:
+		return "auto"
+	case ColumnFill:
+		return "fill"
+	}
+	return "fixed"
+}
+
 // TableColumn is a column of a Table over rows of type T.
 type TableColumn[T any] struct {
 	Title string
-	// Width is the width the column starts with; zero selects 120. MinWidth
-	// is as narrow as dragging its edge makes it; zero selects 40.
+	// Width is the width of a ColumnFixed column; zero selects 120. MinWidth
+	// is as narrow as dragging its edge, or a sizing, makes the column; zero
+	// selects 40.
 	Width, MinWidth float32
+	// Sizing is how the column takes its width: Width, the width of its
+	// content, or a share of what the other columns leave. See ColumnSizing.
+	//
+	// The user can drag the edge of any column. That fixes the column at the
+	// width it is dragged to, whatever its sizing, and the Fill columns take
+	// what the columns leave after it. TableController.SetColumnWidth with zero
+	// gives the column its sizing back, and measures an Auto column again.
+	// See docs/ADR/0164-table-column-sizing.md.
+	Sizing ColumnSizing
 	// Text returns what the cell of row shows. A CellText cell shows it on
 	// one line, which ends in an ellipsis when it is too long for the cell.
 	// Nil leaves the cells empty.
@@ -303,7 +355,8 @@ type Table[T any] struct {
 	// OnSelectionChange runs after the user changes the selection.
 	OnSelectionChange func()
 	// OnColumnsChange runs after the user resizes or moves a column, to save
-	// the arrangement of Controller.
+	// the arrangement of Controller. TableController.ColumnWidth already
+	// reports the widths the resize gave the Fill columns.
 	OnColumnsChange func()
 }
 
@@ -399,6 +452,14 @@ func (s *dataTableState[T]) cellWidget(row, column int) core.Widget {
 // Build implements core.State.
 func (s *dataTableState[T]) Build(ctx core.BuildContext) core.Widget {
 	w := s.Widget()
+	// The Auto columns measure again when the rows are others: another
+	// slice or another number of them.
+	remeasure := len(w.Columns) != len(s.columns) || (w.Row == nil) != (s.row == nil)
+	if w.Row == nil {
+		remeasure = remeasure || len(w.Rows) != len(s.rows) || len(w.Rows) > 0 && &w.Rows[0] != &s.rows[0]
+	} else {
+		remeasure = remeasure || max(w.RowCount, 0) != s.count
+	}
 	s.rows, s.row, s.count, s.columns = w.Rows, w.Row, len(w.Rows), w.Columns
 	if w.Row != nil {
 		s.rows, s.count = nil, max(w.RowCount, 0)
@@ -415,7 +476,7 @@ func (s *dataTableState[T]) Build(ctx core.BuildContext) core.Widget {
 			least = tableColumnMin
 		}
 		s.models = append(s.models, tableCol{
-			model: i, title: col.Title, width: width, min: least,
+			model: i, title: col.Title, width: width, min: least, sizing: col.Sizing,
 			trailing: col.Trailing, sortable: col.Sortable && w.OnSort != nil,
 			editable: col.Editable && w.OnCommit != nil && col.Kind != CellCheck && col.Kind != CellWidget, editor: col.Editor,
 			kind: col.Kind, hasText: col.Text != nil, onCheck: col.OnCheck,
@@ -432,7 +493,7 @@ func (s *dataTableState[T]) Build(ctx core.BuildContext) core.Widget {
 	}
 	return s.build(ctx, shaper, tableConfig{
 		rows: s.count, label: w.Label, rowHeight: w.RowHeight, frozen: w.Frozen, mode: w.Select, sort: w.Sort, key: key,
-		onSort: w.OnSort, onFilter: w.OnFilter, onCommit: w.OnCommit, onCancel: w.OnCancel,
+		remeasure: remeasure, onSort: w.OnSort, onFilter: w.OnFilter, onCommit: w.OnCommit, onCancel: w.OnCancel,
 		onActivate: w.OnActivate, onSelection: w.OnSelectionChange, onColumns: w.OnColumnsChange,
 		onContextMenu: w.OnContextMenu,
 	})
