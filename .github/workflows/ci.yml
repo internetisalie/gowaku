@@ -1,5 +1,8 @@
 name: ci
 
+# The test matrix covers the platforms loom-desktop ships: linux/amd64 and
+# darwin/arm64.
+
 # Every push and pull request runs, so that ok always reports. The jobs that
 # test skip when only docs changed; see changes.
 on:
@@ -36,10 +39,8 @@ jobs:
           fi
 
   # Everything that needs no GPU, the pixel goldens of gpu/soft included.
-  # arm64 runs on the native runners of GitHub, not under QEMU. The
-  # race detector does not support windows/arm64, so that leg tests without it.
-  # windows-latest tests without it too: it took 40 minutes there, billed
-  # twice over, and the races are the same code that linux checks.
+  # linux/amd64 on ubuntu-latest and darwin/arm64 on macos-latest, which is
+  # Apple Silicon. Both run with the race detector.
   test:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -49,12 +50,8 @@ jobs:
         include:
           - os: ubuntu-latest
             race: -race
-          - os: windows-latest
-            race: ""
-          - os: ubuntu-24.04-arm
+          - os: macos-latest
             race: -race
-          - os: windows-11-arm
-            race: ""
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -85,10 +82,11 @@ jobs:
         with:
           args: --build-tags gowakudebug
 
+  # Builds without cgo for the two platforms that ship.
   cross:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -97,15 +95,11 @@ jobs:
       - run: go build ./...
         env:
           GOOS: linux
+          GOARCH: amd64
           CGO_ENABLED: "0"
       - run: go build ./...
         env:
-          GOOS: linux
-          GOARCH: arm64
-          CGO_ENABLED: "0"
-      - run: go build ./...
-        env:
-          GOOS: windows
+          GOOS: darwin
           GOARCH: arm64
           CGO_ENABLED: "0"
 
