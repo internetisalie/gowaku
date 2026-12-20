@@ -155,7 +155,7 @@ func TestDataTable_FillColumnsShare(t *testing.T) {
 	}{
 		{"等しく分ける", 100, 0, []float32{250, 250}},
 		{"MinWidth の列が先に取る", 100, 300, []float32{200, 300}},
-		{"最後の列が端数を取る", 101, 0, []float32{249, 250}},
+		{"最後の列が端数を取る", 100.5, 0, []float32{249, 250.5}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := &TableController{}
