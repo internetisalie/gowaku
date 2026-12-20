@@ -157,7 +157,7 @@ func (r *renderTable) Layout(cs layout.Constraints) geom.Size {
 	c := r.c
 	sz := cs.Constrain(geom.Size{W: cs.MaxW, H: cs.MaxH})
 	c.measured(sz.W, sz.H)
-	c.openAsked()
+	c.postAsked()
 	if r.header != nil {
 		// The header and the rows place their cells from the scroll offsets,
 		// which their own constraints do not show.

@@ -111,20 +111,56 @@ func TestDataTable_FillTakesTheRest(t *testing.T) {
 	}
 }
 
+func TestTableController_UserColumnWidth(t *testing.T) {
+	cols := []TableColumn[track]{
+		{Title: "Title", Width: 200, Text: func(t track) string { return t.title }},
+		{Title: "Artist", Sizing: ColumnFill, Text: func(t track) string { return t.artist }},
+		{Title: "Plays", Width: 100, Text: func(t track) string { return t.plays }},
+	}
+	ctrl := &TableController{}
+	var saved []float32
+	tree := tableTree(t, Table[track]{Rows: tracks(3), Columns: cols, Controller: ctrl,
+		OnColumnsChange: func() {
+			saved = saved[:0]
+			for i := range cols {
+				saved = append(saved, ctrl.UserColumnWidth(i))
+			}
+		}})
+	drag(tree, geom.Offset{X: 201, Y: 16}, geom.Offset{X: 151, Y: 16})
+	if !sameWidths(saved, []float32{150, 0, 0}) {
+		t.Fatalf("saved %v, want only the width the user gave", saved)
+	}
+
+	// Restored on another controller, the Fill column still fills.
+	again := &TableController{}
+	for i, w := range saved {
+		again.SetColumnWidth(i, w)
+	}
+	tree = tableTree(t, Table[track]{Rows: tracks(3), Columns: cols, Controller: again})
+	for _, view := range []float32{600, 500} {
+		wtest.Ops(tree, geom.Size{W: view, H: tableScreen.H})
+		if w, _ := widths(tree, again, 3); w[0] != 150 || w[1] != view-250 {
+			t.Errorf("in %v: widths %v, want the Fill column %v", view, w, view-250)
+		}
+	}
+}
+
 func TestDataTable_FillColumnsShare(t *testing.T) {
 	text := func(t track) string { return t.title }
 	for _, tc := range []struct {
-		name string
-		min  float32
-		want []float32
+		name  string
+		title float32
+		min   float32
+		want  []float32
 	}{
-		{"等しく分ける", 0, []float32{250, 250}},
-		{"MinWidth の列が先に取る", 300, []float32{200, 300}},
+		{"等しく分ける", 100, 0, []float32{250, 250}},
+		{"MinWidth の列が先に取る", 100, 300, []float32{200, 300}},
+		{"最後の列が端数を取る", 101, 0, []float32{249, 250}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := &TableController{}
 			tree := tableTree(t, Table[track]{Rows: tracks(3), Controller: ctrl, Columns: []TableColumn[track]{
-				{Title: "Title", Width: 100, Text: text},
+				{Title: "Title", Width: tc.title, Text: text},
 				{Title: "A", Sizing: ColumnFill, Text: text},
 				{Title: "B", Sizing: ColumnFill, MinWidth: tc.min, Text: text},
 			}})
@@ -146,7 +182,8 @@ func names(n int) []track {
 
 func TestDataTable_AutoFitsTheHeaderAndTheCellsInView(t *testing.T) {
 	ctrl := &TableController{}
-	rows := names(40)
+	// Room for a row more, which an append puts in the same slice.
+	rows := append(make([]track, 0, 41), names(40)...)
 	var state *wtest.SwapState
 	tree := tableTree(t, wtest.Swap{State: &state, Build: func() core.Widget {
 		return Table[track]{Rows: rows, Controller: ctrl, Columns: []TableColumn[track]{
@@ -186,6 +223,11 @@ func TestDataTable_AutoFitsTheHeaderAndTheCellsInView(t *testing.T) {
 	tableKey(tree, input.KeyHome, input.ModControl)
 	check("スクロールで戻っても縮まない", widest)
 
+	rows = append(rows, track{title: "Added"})
+	state.SetState(func() {})
+	wtest.Ops(tree, tableScreen)
+	check("行を足しても縮まない", widest)
+
 	rows = names(40)
 	state.SetState(func() {})
 	wtest.Ops(tree, tableScreen)
@@ -203,6 +245,25 @@ func TestDataTable_AutoFitsTheHeaderAndTheCellsInView(t *testing.T) {
 	ctrl.SetColumnWidth(1, 0)
 	wtest.Ops(tree, tableScreen)
 	check("幅を戻すと測り直す", inView)
+}
+
+func TestDataTable_AutoBarIsAsWideAsItPaints(t *testing.T) {
+	ctrl := &TableController{}
+	label := "Downloading"
+	tree := tableTree(t, Table[track]{Rows: tracks(3), Controller: ctrl, Columns: []TableColumn[track]{
+		{Title: "", Sizing: ColumnAuto, Kind: CellProgress,
+			Value: func(track) float32 { return 0.5 }, Text: func(track) string { return label }},
+		{Title: "Rest", Sizing: ColumnFill},
+	}})
+	r := tableOf(t, tree)
+	if r.layoutOf(label, styleCell).Size().W <= tableBarLabel {
+		t.Fatalf("the text must be wider than the room for it for the test")
+	}
+	// The bar keeps its 44 and the text its 44, as paintRow draws them.
+	want := float32(tableBarLabel + tableKindGap + tableBarLabel + 2*tablePadding)
+	if w := ctrl.ColumnWidth(0); w != want {
+		t.Errorf("the Auto bar column is %v wide, want %v", w, want)
+	}
 }
 
 func TestColumnSizing_String(t *testing.T) {

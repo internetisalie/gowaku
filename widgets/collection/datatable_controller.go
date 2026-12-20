@@ -193,10 +193,11 @@ func (c *TableController) SetFocusedCell(row, column int) {
 // as for TableEdit. It does nothing for a column that is not editable or a row
 // that is not there.
 //
-// The table opens the editor at its next layout, after the build that comes
-// first: a button that adds a row can call EditCell for that row in the same
-// callback that adds it, before the table has built with it. Like the other
-// methods, it runs on the UI goroutine.
+// The table opens the editor at the start of the frame after its next
+// layout, which comes after the build that is due: a button that adds a row
+// can call EditCell for that row in the same callback that adds it, before
+// the table has built with it. A table that leaves the tree first drops the
+// request. Like the other methods, it runs on the UI goroutine.
 func (c *TableController) EditCell(row, column int) {
 	c.asked, c.askRow, c.askCol = true, row, column
 	if v, ok := c.view.(editListener); ok {
@@ -216,10 +217,12 @@ func (c *TableController) takeEdit() (row, column int, ok bool) {
 // ColumnWidth returns the width the user gave a column of Table.Columns by
 // dragging its edge, or SetColumnWidth did. For an Auto or Fill column
 // without one, it returns the width the column took at the last layout of the
-// table, which OnColumnsChange already sees; giving that width back to
-// SetColumnWidth fixes the column there. Otherwise it returns zero.
+// table, which OnColumnsChange already sees. Otherwise it returns zero.
+//
+// To save the widths, save UserColumnWidth instead: giving the width of an
+// Auto or Fill column back to SetColumnWidth fixes the column there.
 func (c *TableController) ColumnWidth(column int) float32 {
-	if w := c.userWidth(column); w > 0 {
+	if w := c.UserColumnWidth(column); w > 0 {
 		return w
 	}
 	if column < 0 || column >= len(c.sized) {
@@ -228,8 +231,12 @@ func (c *TableController) ColumnWidth(column int) float32 {
 	return c.sized[column]
 }
 
-// userWidth returns the width the user gave a column, or zero.
-func (c *TableController) userWidth(column int) float32 {
+// UserColumnWidth returns the width the user gave a column of Table.Columns
+// by dragging its edge, or SetColumnWidth did, and zero for a column that
+// takes the width of its TableColumn.Sizing. It is what to save of the widths:
+// giving it back to SetColumnWidth, the zeros included, restores the
+// columns the user sized and leaves an Auto or Fill column to its sizing.
+func (c *TableController) UserColumnWidth(column int) float32 {
 	if column < 0 || column >= len(c.widths) {
 		return 0
 	}

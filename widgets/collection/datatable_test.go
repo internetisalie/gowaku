@@ -409,15 +409,26 @@ func TestTableController_EditCell(t *testing.T) {
 	rows := tracks(20)
 	var edits []TableEdit
 	var state *wtest.SwapState
+	shown := true
 	tree := tableTree(t, wtest.Swap{State: &state, Build: func() core.Widget {
+		if !shown {
+			return basic.SizedBox{}
+		}
 		return Table[track]{Rows: rows, Columns: trackColumns(), Controller: ctrl,
 			OnCommit: func(e TableEdit) bool { edits = append(edits, e); return true }}
 	}})
 	editor := func() *semantics.Node { return wtest.FindRole(tree.Semantics(), semantics.RoleTextField) }
+	// next runs the start of the next frame, where the editor opens, and
+	// shows it.
+	next := func() {
+		tree.Tick(0)
+		wtest.Ops(tree, tableScreen)
+	}
 
 	t.Run("F2 の代わり", func(t *testing.T) {
 		ctrl.EditCell(2, 2)
 		wtest.Ops(tree, tableScreen)
+		next()
 		if f := editor(); f == nil || f.Value != "6" || f.State&semantics.Focused == 0 {
 			t.Fatalf("editor %+v", f)
 		}
@@ -429,6 +440,12 @@ func TestTableController_EditCell(t *testing.T) {
 		tree.DispatchText("!")
 		ctrl.EditCell(3, 0)
 		wtest.Ops(tree, tableScreen)
+		// The layout only hands the editor on: OnCommit runs at the start
+		// of the next frame, out of the layout.
+		if len(edits) != 0 {
+			t.Errorf("OnCommit ran in the layout: %v", edits)
+		}
+		next()
 		if len(edits) != 1 || edits[0] != (TableEdit{Row: 2, Column: 2, Text: "6!"}) {
 			t.Errorf("edits %v", edits)
 		}
@@ -443,6 +460,7 @@ func TestTableController_EditCell(t *testing.T) {
 		state.SetState(func() {})
 		ctrl.EditCell(len(rows)-1, 0)
 		wtest.Ops(tree, tableScreen)
+		next()
 		f := editor()
 		if f == nil || f.Value != "New" || f.State&semantics.Focused == 0 {
 			t.Fatalf("editor %+v", f)
@@ -456,10 +474,28 @@ func TestTableController_EditCell(t *testing.T) {
 		tableKey(tree, input.KeyEscape, 0)
 		ctrl.EditCell(4, 1)
 		wtest.Ops(tree, tableScreen)
+		next()
 		ctrl.EditCell(len(rows), 0)
 		wtest.Ops(tree, tableScreen)
+		next()
 		if f := editor(); f != nil {
 			t.Errorf("an editor opened: %+v", f)
+		}
+	})
+	t.Run("表が去ると頼みも消える", func(t *testing.T) {
+		// The table leaves in the callback that asked: the next table of
+		// the controller does not open the editor.
+		ctrl.EditCell(1, 0)
+		shown = false
+		state.SetState(func() {})
+		wtest.Ops(tree, tableScreen)
+		next()
+		shown = true
+		state.SetState(func() {})
+		wtest.Ops(tree, tableScreen)
+		next()
+		if f := editor(); f != nil {
+			t.Errorf("the next table opened the editor: %+v", f)
 		}
 	})
 }

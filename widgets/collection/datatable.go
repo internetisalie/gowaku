@@ -125,11 +125,12 @@ const (
 	// ColumnAuto is as wide as the widest of its header and the cells of the
 	// rows that have been in view, with the padding of a cell at each side.
 	// It measures only those rows, so that a table of millions stays cheap:
-	// it grows as wider rows scroll into view, and is measured again from the
-	// rows in view when Rows changes to another slice or another length, or
-	// RowCount changes. A text measures as the whole text on one line, a badge
-	// as its pill, a dot and a check box as their mark and its text, a bar as
-	// 44 and its text, and a widget as the width it takes when it may be as
+	// it grows as wider rows scroll into view, also as rows are appended, and
+	// is measured again from the rows in view when Rows is another slice (its
+	// first row elsewhere in memory, as after an append that grew it) or
+	// shorter, or RowCount is less. A text measures as the whole text on one
+	// line, a badge as its pill, a dot and a check box as their mark and its
+	// text, a bar as 44 and the 44 its text has, and a widget as the width it takes when it may be as
 	// wide as 480. The header leaves room for its sort arrow and its filter
 	// button.
 	ColumnAuto
@@ -355,8 +356,9 @@ type Table[T any] struct {
 	// OnSelectionChange runs after the user changes the selection.
 	OnSelectionChange func()
 	// OnColumnsChange runs after the user resizes or moves a column, to save
-	// the arrangement of Controller. TableController.ColumnWidth already
-	// reports the widths the resize gave the Fill columns.
+	// the arrangement of Controller: its ColumnOrder, and the
+	// UserColumnWidth of each column, which leaves out the widths that the
+	// Auto and Fill columns take of themselves.
 	OnColumnsChange func()
 }
 
@@ -452,13 +454,13 @@ func (s *dataTableState[T]) cellWidget(row, column int) core.Widget {
 // Build implements core.State.
 func (s *dataTableState[T]) Build(ctx core.BuildContext) core.Widget {
 	w := s.Widget()
-	// The Auto columns measure again when the rows are others: another
-	// slice or another number of them.
+	// The Auto columns measure again when the rows are others: another slice,
+	// or fewer of them. Rows appended keep what the columns grew to.
 	remeasure := len(w.Columns) != len(s.columns) || (w.Row == nil) != (s.row == nil)
 	if w.Row == nil {
-		remeasure = remeasure || len(w.Rows) != len(s.rows) || len(w.Rows) > 0 && &w.Rows[0] != &s.rows[0]
+		remeasure = remeasure || len(w.Rows) < len(s.rows) || len(w.Rows) > 0 && len(s.rows) > 0 && &w.Rows[0] != &s.rows[0]
 	} else {
-		remeasure = remeasure || max(w.RowCount, 0) != s.count
+		remeasure = remeasure || max(w.RowCount, 0) < s.count
 	}
 	s.rows, s.row, s.count, s.columns = w.Rows, w.Row, len(w.Rows), w.Columns
 	if w.Row != nil {

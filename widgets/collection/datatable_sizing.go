@@ -41,9 +41,10 @@ func (c *tableCore) arrange(w float32) {
 	}
 }
 
-// fill shares rest among the n Fill columns: equally, in whole pixels, but
-// for a column whose MinWidth is more than its share, which takes its
-// MinWidth out of rest before the others share what is left.
+// fill shares rest among the n Fill columns: equally, in whole pixels but for
+// the last, which takes what is left; but for a column whose MinWidth is more
+// than its share, which takes its MinWidth out of rest before the others
+// share what is left.
 func (c *tableCore) fill(rest float32, n int) {
 	for j := range c.cols {
 		if c.cols[j].sizing == ColumnFill {
@@ -71,8 +72,12 @@ func (c *tableCore) fill(rest float32, n int) {
 		col := &c.cols[j]
 		if col.sizing == ColumnFill && col.width == 0 {
 			// Each share is at least the one before, so no less than
-			// MinWidth.
-			col.width = geom.Floor32(max(rest, 0) / float32(n))
+			// MinWidth. The last takes what the others leave, so that no
+			// gap is left at the end of the view.
+			col.width = max(rest, 0)
+			if n > 1 {
+				col.width = geom.Floor32(col.width / float32(n))
+			}
 			rest -= col.width
 			n--
 		}
@@ -158,9 +163,11 @@ func (r *renderTable) cellWidth(col *tableCol, i int) float32 {
 			w += tableKindGap + tw
 		}
 	case CellProgress:
+		// paintRow keeps 44 for the bar at the least, and 44 for its text
+		// whatever its width.
 		w = tableBarLabel
 		if col.hasText {
-			w += tableKindGap + max(tw, tableBarLabel)
+			w += tableKindGap + tableBarLabel
 		}
 	case CellCheck:
 		w = kit.CheckboxBox

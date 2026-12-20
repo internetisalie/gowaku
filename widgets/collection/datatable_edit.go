@@ -56,13 +56,25 @@ func (c *tableCore) startEdit(row, j int) {
 }
 
 // editAsked implements editListener. It asks for a layout rather than a
-// build: the layout opens the editor after any build already due, which may
-// bring the row it is for, and a layout may be asked for during a build.
+// build: the layout comes after any build already due, which may bring the
+// row the editor is for, and a layout may be asked for during a build.
 func (c *tableCore) editAsked() { c.relayout() }
 
-// openAsked opens the editor that TableController.EditCell asked for, at a
-// layout, once the build before it has the rows and columns of the table.
+// postAsked hands the editor that TableController.EditCell asked for to the
+// start of the next frame, from a layout, which comes after the build that
+// has the rows and columns of the table. Opening it commits the edit that is
+// open and scrolls, which a layout must not do.
+func (c *tableCore) postAsked() {
+	if !c.ctrl.asked || c.posted {
+		return
+	}
+	c.posted = true
+	c.post(c.openAsked)
+}
+
+// openAsked opens the editor that TableController.EditCell asked for.
 func (c *tableCore) openAsked() {
+	c.posted = false
 	row, model, ok := c.ctrl.takeEdit()
 	if !ok {
 		return

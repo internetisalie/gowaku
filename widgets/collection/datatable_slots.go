@@ -325,6 +325,9 @@ type renderTableCell struct {
 	col   int
 	row   *renderTableRow
 	child core.RenderObject
+	// measured is one more than the row whose widget an Auto column last
+	// measured in this cell, at the measuring autoGen of the table.
+	measured, measuredGen int
 }
 
 // SetChildren implements core.MultiChildRenderObject.
