@@ -55,6 +55,21 @@ func (c *tableCore) startEdit(row, j int) {
 	c.changed()
 }
 
+// editAsked implements editListener. It asks for a layout rather than a
+// build: the layout opens the editor after any build already due, which may
+// bring the row it is for, and a layout may be asked for during a build.
+func (c *tableCore) editAsked() { c.relayout() }
+
+// openAsked opens the editor that TableController.EditCell asked for, at a
+// layout, once the build before it has the rows and columns of the table.
+func (c *tableCore) openAsked() {
+	row, model, ok := c.ctrl.takeEdit()
+	if !ok {
+		return
+	}
+	c.startEdit(row, c.displayOf(model))
+}
+
 // typed takes text typed while a cell, not an editor, has the keyboard. Text
 // typed on an editable cell starts editing it with that text in place of its
 // own, as in a spreadsheet; text typed after Enter or F2 but before the editor

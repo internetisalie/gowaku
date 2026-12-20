@@ -52,11 +52,21 @@ type TableController struct {
 	view tableListener
 	// keys follow the selected rows, for a table with keys.
 	keys rowKeys
+	// asked says EditCell asked for the editor of the cell askRow, askCol,
+	// which the next layout of the table opens.
+	asked          bool
+	askRow, askCol int
 }
 
 // tableListener is what a controller tells about its changes.
 type tableListener interface {
 	controllerChanged()
+}
+
+// editListener is a listener with editors, which a Table is and a GridView
+// is not: it hears that EditCell asked for one.
+type editListener interface {
+	editAsked()
 }
 
 func (c *TableController) changed() {
@@ -174,6 +184,32 @@ func (c *TableController) SetFocusedCell(row, column int) {
 	c.row, c.col = row, column
 	c.dropKeys()
 	c.changed()
+}
+
+// EditCell opens the editor of a cell, as F2 does: it commits the edit that is
+// open, moves the focus to the cell, scrolls it into view and gives the editor
+// the keyboard. Row is an index into the rows, column one into Table.Columns,
+// as for TableEdit. It does nothing for a column that is not editable or a row
+// that is not there.
+//
+// The table opens the editor at its next layout, after the build that comes
+// first: a button that adds a row can call EditCell for that row in the same
+// callback that adds it, before the table has built with it. Like the other
+// methods, it runs on the UI goroutine.
+func (c *TableController) EditCell(row, column int) {
+	c.asked, c.askRow, c.askCol = true, row, column
+	if v, ok := c.view.(editListener); ok {
+		v.editAsked()
+	}
+}
+
+// takeEdit returns the cell that EditCell asked for, once.
+func (c *TableController) takeEdit() (row, column int, ok bool) {
+	if !c.asked {
+		return 0, 0, false
+	}
+	c.asked = false
+	return c.askRow, c.askCol, true
 }
 
 // ColumnWidth returns the width the user gave a column of Table.Columns

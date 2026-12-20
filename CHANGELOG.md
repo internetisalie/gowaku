@@ -4,6 +4,10 @@ All notable changes to gowaku are recorded here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- `collection.TableController.EditCell(row, column)`, which opens the editor of a cell as F2 does: it commits the edit that is open, moves the focus to the cell, scrolls it into view and gives the editor the keyboard. It does nothing for a column that is not editable or a row that is not there. The table opens the editor at its next layout, so that an Add button can append a row and open its first cell in the same callback.
+
 ### Changed
 
 - `collection.Table`: the text of a `CellText` cell too long for its cell, and a column title too long for its header, now ends in an ellipsis "…" instead of being cut at the edge of the cell. Every text of a table is one line. A screen reader, a filter and the editor still get the whole text.

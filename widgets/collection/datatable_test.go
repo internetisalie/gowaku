@@ -404,6 +404,66 @@ func TestDataTable_CustomEditor(t *testing.T) {
 	}
 }
 
+func TestTableController_EditCell(t *testing.T) {
+	ctrl := &TableController{}
+	rows := tracks(20)
+	var edits []TableEdit
+	var state *wtest.SwapState
+	tree := tableTree(t, wtest.Swap{State: &state, Build: func() core.Widget {
+		return Table[track]{Rows: rows, Columns: trackColumns(), Controller: ctrl,
+			OnCommit: func(e TableEdit) bool { edits = append(edits, e); return true }}
+	}})
+	editor := func() *semantics.Node { return wtest.FindRole(tree.Semantics(), semantics.RoleTextField) }
+
+	t.Run("F2 の代わり", func(t *testing.T) {
+		ctrl.EditCell(2, 2)
+		wtest.Ops(tree, tableScreen)
+		if f := editor(); f == nil || f.Value != "6" || f.State&semantics.Focused == 0 {
+			t.Fatalf("editor %+v", f)
+		}
+		if row, col := ctrl.FocusedCell(); row != 2 || col != 2 {
+			t.Errorf("focus on %d, %d", row, col)
+		}
+	})
+	t.Run("開いている編集を確定する", func(t *testing.T) {
+		tree.DispatchText("!")
+		ctrl.EditCell(3, 0)
+		wtest.Ops(tree, tableScreen)
+		if len(edits) != 1 || edits[0] != (TableEdit{Row: 2, Column: 2, Text: "6!"}) {
+			t.Errorf("edits %v", edits)
+		}
+		if f := editor(); f == nil || f.Value != "Track 3" {
+			t.Fatalf("editor %+v", f)
+		}
+	})
+	t.Run("行を足すのと同じコールバックで", func(t *testing.T) {
+		// What the OnPress of an Add button does: the table has not built
+		// with the new row when EditCell asks for it.
+		rows = append(rows, track{title: "New"})
+		state.SetState(func() {})
+		ctrl.EditCell(len(rows)-1, 0)
+		wtest.Ops(tree, tableScreen)
+		f := editor()
+		if f == nil || f.Value != "New" || f.State&semantics.Focused == 0 {
+			t.Fatalf("editor %+v", f)
+		}
+		// The new row is below the view; the editor brought it in.
+		if f.Rect.Y < tableHeaderHeight || f.Rect.Y+f.Rect.H > tableTestHeight {
+			t.Errorf("the editor is out of view at %v", f.Rect)
+		}
+	})
+	t.Run("編集できない列と無い行", func(t *testing.T) {
+		tableKey(tree, input.KeyEscape, 0)
+		ctrl.EditCell(4, 1)
+		wtest.Ops(tree, tableScreen)
+		ctrl.EditCell(len(rows), 0)
+		wtest.Ops(tree, tableScreen)
+		if f := editor(); f != nil {
+			t.Errorf("an editor opened: %+v", f)
+		}
+	})
+}
+
 func TestDataTable_FrozenColumnsStay(t *testing.T) {
 	cols := trackColumns()
 	for i := range cols {
