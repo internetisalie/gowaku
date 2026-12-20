@@ -117,7 +117,9 @@ type TableColumn[T any] struct {
 	// Width is the width the column starts with; zero selects 120. MinWidth
 	// is as narrow as dragging its edge makes it; zero selects 40.
 	Width, MinWidth float32
-	// Text returns what the cell of row shows. Nil leaves the cells empty.
+	// Text returns what the cell of row shows. A CellText cell shows it on
+	// one line, which ends in an ellipsis when it is too long for the cell.
+	// Nil leaves the cells empty.
 	// The table calls it for the rows in view on every paint, so it must be
 	// cheap: keep the strings ready rather than formatting them each time.
 	Text func(row T) string
@@ -196,7 +198,9 @@ type TableColumn[T any] struct {
 // come through RowCount and Row without a slice of them. It scrolls both
 // ways, the header stays at the top, and the first Frozen columns stay at the
 // left. The header is 32 high, and every row RowHeight, 32 unless set. The
-// text of a cell starts 12 inside its edge.
+// text of a cell starts 12 inside its edge, on one line. Text of a CellText
+// cell too long for it, or a title too long for its header, ends in an
+// ellipsis "…"; a screen reader, a filter and the editor still get all of it.
 //
 // The user resizes a column by dragging the edge of its header, and moves it
 // by dragging the header. A click on the header of a Sortable column asks

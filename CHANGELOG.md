@@ -4,6 +4,10 @@ All notable changes to gowaku are recorded here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+
+- `collection.Table`: the text of a `CellText` cell too long for its cell, and a column title too long for its header, now ends in an ellipsis "…" instead of being cut at the edge of the cell. Every text of a table is one line. A screen reader, a filter and the editor still get the whole text.
+
 ## [0.3.0] - 2026-11-25
 
 ### Added

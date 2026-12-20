@@ -29,10 +29,12 @@ const (
 )
 
 // tableTextKey names a shaped text of a table: the string, in the style of a
-// cell, a header or a badge.
+// cell, a header or a badge, laid out on one line of room, or of any length
+// for zero.
 type tableTextKey struct {
 	s     string
 	style tableStyle
+	room  float32
 }
 
 // tableStyle is one of the text styles of a table.
@@ -45,6 +47,9 @@ const (
 )
 
 type tableText struct {
+	// para is the shaped string, which the layouts of the same string at
+	// other rooms share.
+	para   *text.Paragraph
 	layout *text.Layout
 	// frame is the last paint that drew the text.
 	frame uint32
@@ -372,18 +377,19 @@ func (r *renderTable) paintRow(cv *paint.Canvas, off geom.Offset, i, j0, j1 int)
 	}
 }
 
-// paintText draws s in the cell box, inset by the padding of a cell, cut at
-// its end when it is too long.
+// paintText draws s in the cell box, inset by the padding of a cell. Text
+// too long for the room is laid out at the room, where it ends in an
+// ellipsis, and still cut at the room should the ellipsis alone not fit.
 func (r *renderTable) paintText(cv *paint.Canvas, s string, style tableStyle, box geom.Rect, trailing bool, color geom.Color) {
 	if s == "" {
 		return
 	}
-	l := r.layoutOf(s, style)
-	ts := l.Size()
 	room := box.W - 2*tablePadding
 	if room <= 0 {
 		return
 	}
+	l := r.fitted(s, style, room)
+	ts := l.Size()
 	at := geom.Offset{X: box.X + tablePadding, Y: box.Y + geom.Floor32((box.H-ts.H)/2+0.5)}
 	long := ts.W > room
 	if trailing && !long {
@@ -402,23 +408,54 @@ func (r *renderTable) paintText(cv *paint.Canvas, s string, style tableStyle, bo
 	}
 }
 
-// layoutOf returns s shaped in a style of the table. Shaping a new string
-// allocates, which a cache miss may do (CODING_STYLE §7).
+// fitted returns s shaped in a style of the table and laid out to fit room:
+// on one line of any length when it fits, and at room, ending in an
+// ellipsis, when it does not.
+func (r *renderTable) fitted(s string, style tableStyle, room float32) *text.Layout {
+	l := r.layoutOf(s, style)
+	if l.Size().W <= room {
+		return l
+	}
+	return r.layoutAt(s, style, room)
+}
+
+// layoutOf returns s shaped in a style of the table, on one line of any
+// length.
 func (r *renderTable) layoutOf(s string, style tableStyle) *text.Layout {
-	k := tableTextKey{s: s, style: style}
+	return r.layoutAt(s, style, 0)
+}
+
+// layoutAt returns s shaped in a style of the table and laid out on one line
+// of room, or of any length for zero. Every text of a table is one line: what
+// does not fit ends in an ellipsis (text.Style.MaxLines). The layouts of a
+// string at several rooms share its shaping. Shaping a new string allocates,
+// and so does a new room, which a cache miss may do (CODING_STYLE §7).
+func (r *renderTable) layoutAt(s string, style tableStyle, room float32) *text.Layout {
+	k := tableTextKey{s: s, style: style, room: room}
 	if t, ok := r.texts[k]; ok {
 		t.frame = r.frame
 		return t.layout
 	}
-	ts := r.body
-	switch style {
-	case styleHead:
-		ts = r.head
-	case styleBadge:
-		ts = r.badge
+	var p *text.Paragraph
+	if t, ok := r.texts[tableTextKey{s: s, style: style}]; ok && room > 0 {
+		p = t.para
+	} else {
+		ts := r.body
+		switch style {
+		case styleHead:
+			ts = r.head
+		case styleBadge:
+			ts = r.badge
+		}
+		ts.MaxLines = 1
+		p = r.shaper.Shape(s, ts)
 	}
-	l := r.shaper.Shape(s, ts).Layout(geom.Inf)
-	r.texts[k] = &tableText{layout: l, frame: r.frame}
+	length := room
+	if room <= 0 {
+		length = geom.Inf
+	}
+	l := p.Layout(length)
+	r.texts[k] = &tableText{para: p, layout: l, frame: r.frame}
 	return l
 }
 

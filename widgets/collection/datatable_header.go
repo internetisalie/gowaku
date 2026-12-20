@@ -110,7 +110,9 @@ func (r *renderTable) paintHeadContent(cv *paint.Canvas, box geom.Rect, j int, i
 	if arrow != nil {
 		tw := float32(0)
 		if h.title != "" {
-			tw = min(r.layoutOf(h.title, styleHead).Size().W, max(room-2*tablePadding, 0))
+			if inner := room - 2*tablePadding; inner > 0 {
+				tw = min(r.fitted(h.title, styleHead, inner).Size().W, inner)
+			}
 		}
 		ax := box.X + tablePadding + tw + tableSortGap
 		if h.trailing {
