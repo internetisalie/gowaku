@@ -176,16 +176,34 @@ func (t *Tree) Repaint(cv *paint.Canvas) bool {
 }
 
 // finishPaint records the layers that nothing above them asked to paint.
+//
+// A layer that held nothing when its parent painted has no command in what the
+// parent recorded: DrawLayer leaves out an empty layer. One that gains
+// something here, such as a toast that was still transparent, shows only when
+// the parent records again, so the parent is asked to once this paint is over.
 func (t *Tree) finishPaint() {
+	var revealed []*RenderRepaintBoundary
 	for i, r := range t.dirtyLayers {
 		t.dirtyLayers[i] = nil
-		if r.tree == t {
-			r.flush()
+		if r.tree != t {
+			continue
+		}
+		wasEmpty := r.layer.Empty()
+		r.flush()
+		if wasEmpty && !r.layer.Empty() {
+			revealed = append(revealed, r)
 		}
 	}
 	t.dirtyLayers = t.dirtyLayers[:0]
 	t.needsPaint = false
 	t.paintGeneration++
+	for _, r := range revealed {
+		if r.parent != nil {
+			r.parent.MarkNeedsPaint()
+		} else {
+			t.needsPaint = true
+		}
+	}
 }
 
 func (t *Tree) addDirtyLayer(r *RenderRepaintBoundary) {
