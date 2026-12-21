@@ -95,7 +95,7 @@ API: [`collection.ReorderableList`](https://pkg.go.dev/github.com/bankai-tensei/
 
 ## collection.Table
 
-並べ替え、絞り込み、範囲選択、セルの編集、列の固定に対応した表。セルには文字のほか、バッジ、点、バー、チェックボックスを表示できる。セルに収まらない文字は「…」で終わる。列の幅は固定のほか、`Sizing` で中身に合わせる（`ColumnAuto`）ことも、残りの幅を取る（`ColumnFill`）こともできる。`TableController.EditCell` はアプリからセルの編集を始める。`OnRowCommit` を与えると、行のセルの編集が 1 つの行の編集になり、行を離れるときと並べ替えの前に確定し、2 度目の Escape で取り消す。`RowKey` を与えると、並べ替えや行の削除の後も選択が同じ行に残る。並べ替えた列の見出しは、スクリーンリーダーに昇順か降順かを伝える。ファイルの行のように別の場所にある行は、スライスにせず `RowCount` と `Row` で渡せる。
+並べ替え、絞り込み、範囲選択、セルの編集、列の固定に対応した表。セルには文字のほか、バッジ、点、バー、チェックボックスを表示できる。セルに収まらない文字は「…」で終わる。列の幅は固定のほか、`Sizing` で中身に合わせる（`ColumnAuto`）ことも、残りの幅を取る（`ColumnFill`）こともできる。`TableController.EditCell` はアプリからセルの編集を始める。`OnRowCommit` を与えると、行のセルの編集が 1 つの行の編集になり、行を離れるときと並べ替えや絞り込みの前に確定し、2 度目の Escape で取り消す。`RowKey` を与えると、並べ替えや行の削除の後も選択が同じ行に残る。並べ替えた列の見出しは、スクリーンリーダーに昇順か降順かを伝える。ファイルの行のように別の場所にある行は、スライスにせず `RowCount` と `Row` で渡せる。
 
 パッケージ: [`github.com/bankai-tensei/gowaku/widgets/collection`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/collection)
 

@@ -97,14 +97,15 @@ func (c *tableCore) closeFilter(restore bool) {
 }
 
 // applyFilter hands the filter as it stands to OnFilter. The row edit ends
-// first, since it names its row by index; if OnRowCommit refuses, the filter
-// is not handed on.
+// first, since it names its row; if OnCommit or OnRowCommit refuses, the
+// filter waits for the row edit to close, and goes then if it is still open.
 func (c *tableCore) applyFilter() {
 	f := &c.filter
 	if f.col < 0 || f.col >= len(c.models) || c.cfg.onFilter == nil {
 		return
 	}
 	if !c.endRow(false) {
+		c.filterDue = true
 		return
 	}
 	out := TableFilter{Text: f.text}

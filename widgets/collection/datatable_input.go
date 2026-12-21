@@ -63,7 +63,9 @@ func (c *tableCore) toTable(pos geom.Offset) geom.Offset {
 // press goes on to an overlay.ContextMenu around the table.
 func (c *tableCore) secondaryPress(row, j int, e *core.PointerEvent) bool {
 	if !c.ctrl.IsSelected(row) {
-		c.click(row, j, 0, 1)
+		if !c.click(row, j, 0, 1) {
+			return true
+		}
 	} else {
 		if !c.commitFor(row) {
 			return true
@@ -164,14 +166,15 @@ func (c *tableCore) press(e *core.PointerEvent) bool {
 }
 
 // click is a press on the cell of row and column j, in the order they show,
-// with the keys mods held, the clicks-th in a row.
-func (c *tableCore) click(row, j int, mods input.Modifiers, clicks int) {
+// with the keys mods held, the clicks-th in a row. It reports false when
+// OnCommit or OnRowCommit refused the move.
+func (c *tableCore) click(row, j int, mods input.Modifiers, clicks int) bool {
 	h := c.cols[j]
 	if c.editing && row == c.editRow && h.model == c.editCol {
-		return
+		return true
 	}
 	if !c.commitFor(row) {
-		return
+		return false
 	}
 	c.ctrl.row, c.ctrl.col = row, h.model
 	c.choose(row, mods, true)
@@ -186,6 +189,7 @@ func (c *tableCore) click(row, j int, mods input.Modifiers, clicks int) {
 			c.cfg.onActivate(row)
 		}
 	}
+	return true
 }
 
 // tapCell is what a screen reader's tap on a cell does: a plain click.

@@ -2,6 +2,7 @@ package collection
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/bankai-tensei/gowaku/widgets/interact"
@@ -63,12 +64,23 @@ const (
 	xBox    = 460 + tablePadding + 4
 )
 
-// away presses below the table, which takes the keyboard away, and runs the
-// start of the next frame, where the table settles that the keyboard left.
+// below is a point under the table, which takes the keyboard away from it.
+var below = geom.Offset{X: 50, Y: tableTestHeight + 20}
+
+// away presses below the table and runs the next two frames: the table
+// settles at the start of the first that the keyboard left, and ends the row
+// edit at the start of the second, after the rows of the first build.
 func away(tree *core.Tree, now *uint32) {
-	clickAt(tree, geom.Offset{X: 50, Y: tableTestHeight + 20}, 0, now)
-	tree.Tick(0)
-	wtest.Ops(tree, tableScreen)
+	clickAt(tree, below, 0, now)
+	frame(tree)
+	frame(tree)
+}
+
+// favColumns are trackColumns and a Fav column of check boxes, as in
+// rowEditTable.
+func favColumns() []TableColumn[track] {
+	return append(trackColumns(), TableColumn[track]{Title: "Fav", Width: 100, Kind: CellCheck,
+		Checked: func(track) bool { return false }, OnCheck: func(int, bool) {}})
 }
 
 func editorOf(tree *core.Tree) *semantics.Node {
@@ -539,7 +551,10 @@ func TestDataTable_SortEndsTheRowEdit(t *testing.T) {
 }
 
 func TestDataTable_FilterEndsTheRowEdit(t *testing.T) {
-	for _, refuse := range []bool{false, true} {
+	for _, c := range []struct {
+		refuse, cancel bool
+	}{{false, false}, {true, false}, {true, true}} {
+		refuse := c.refuse
 		ctrl := &TableController{}
 		var log rowEditLog
 		tree := rowEditTable(t, ctrl, &log)
@@ -562,5 +577,206 @@ func TestDataTable_FilterEndsTheRowEdit(t *testing.T) {
 		if len(log.filters) != wantFilters || editingRow(ctrl) != wantEditing || !slices.Equal(log.rowCommits, []int{2}) {
 			t.Errorf("refuse %v: filters %v, editing row %d, row commits %v", refuse, log.filters, editingRow(ctrl), log.rowCommits)
 		}
+		switch {
+		case c.cancel:
+			// The text the filter shows goes to OnFilter once the row edit
+			// is canceled.
+			ctrl.CancelRow()
+			if len(log.filters) != 1 || log.filters[0].Text != "7" {
+				t.Errorf("after the row cancel: filters %v", log.filters)
+			}
+		case refuse:
+			// ... or commits.
+			log.refuseRow = false
+			if !ctrl.CommitRow() || len(log.filters) != 1 || log.filters[0].Text != "7" {
+				t.Errorf("after the row commit: filters %v", log.filters)
+			}
+		}
 	}
+}
+
+// keyedTable shows rows by RowKey and keeps them sorted by title, as an app
+// that sorts on each commit, into a new slice.
+func keyedTable(t *testing.T, ctrl *TableController, rows *[]track, edits *[]TableEdit, commits *[]string) (*core.Tree, **wtest.SwapState) {
+	t.Helper()
+	var state *wtest.SwapState
+	tree := tableTree(t, wtest.Swap{State: &state, Build: func() core.Widget {
+		return Table[track]{Rows: *rows, Columns: favColumns(), Controller: ctrl,
+			RowKey: func(r track) core.Key { return r.plays },
+			OnCommit: func(e TableEdit) bool {
+				*edits = append(*edits, e)
+				next := slices.Clone(*rows)
+				if e.Column == 0 {
+					next[e.Row].title = e.Text
+				}
+				slices.SortStableFunc(next, func(a, b track) int { return strings.Compare(a.title, b.title) })
+				*rows = next
+				state.SetState(func() {})
+				return true
+			},
+			OnRowCommit: func(row int) bool { *commits = append(*commits, (*rows)[row].title); return true }}
+	}})
+	return tree, &state
+}
+
+func TestDataTable_RowEditFollowsItsKey(t *testing.T) {
+	t.Run("Enter", func(t *testing.T) {
+		ctrl := &TableController{}
+		rows := tracks(10)
+		var edits []TableEdit
+		var commits []string
+		tree, state := keyedTable(t, ctrl, &rows, &edits, &commits)
+		var now uint32
+		clickAt(tree, cellAt(2, xTitle), 0, &now)
+		tree.DispatchText("Z")
+		wtest.Ops(tree, tableScreen)
+		tableKey(tree, input.KeyEnter, 0)
+		frame(tree)
+		if focus, _ := ctrl.FocusedCell(); focus != 9 || editingRow(ctrl) != 9 {
+			t.Fatalf("after the sort: focus on row %d, row edit on %d", focus, editingRow(ctrl))
+		}
+		tableKey(tree, input.KeyRight, 0)
+		tableKey(tree, input.KeyUp, 0)
+		if !slices.Equal(commits, []string{"Z"}) {
+			t.Errorf("row commits %v", commits)
+		}
+
+		// A row edit whose key is gone closes.
+		clickAt(tree, cellAt(3, xBox), 0, &now)
+		if editingRow(ctrl) != 3 {
+			t.Fatalf("the check opened the edit of row %d", editingRow(ctrl))
+		}
+		rows = slices.Delete(slices.Clone(rows), 3, 4)
+		(*state).SetState(func() {})
+		wtest.Ops(tree, tableScreen)
+		if r, ok := ctrl.EditingRow(); ok || !ctrl.CommitRow() {
+			t.Errorf("row edit on %d after its row went", r)
+		}
+	})
+	t.Run("Tab", func(t *testing.T) {
+		// Tab opens the next cell of the row before the rows come back
+		// sorted; the editor goes with the row.
+		ctrl := &TableController{}
+		rows := tracks(10)
+		var edits []TableEdit
+		var commits []string
+		tree, _ := keyedTable(t, ctrl, &rows, &edits, &commits)
+		var now uint32
+		clickAt(tree, cellAt(2, xTitle), 0, &now)
+		tree.DispatchText("Z")
+		wtest.Ops(tree, tableScreen)
+		tableKey(tree, input.KeyTab, 0)
+		frame(tree)
+		tableKey(tree, input.KeyEnter, 0)
+		if len(edits) != 2 || edits[1].Row != 9 || edits[1].Column != 2 || editingRow(ctrl) != 9 {
+			t.Errorf("edits %v, row edit on %d", edits, editingRow(ctrl))
+		}
+	})
+}
+
+func TestDataTable_RowEditOnRowsThatShrink(t *testing.T) {
+	type commit struct{ row, rows int }
+	for _, c := range []struct {
+		name string
+		row  int
+		want []commit
+	}{
+		{"its row stays", 2, []commit{{2, 5}}},
+		{"its row goes", 9, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for _, leave := range []bool{false, true} {
+				ctrl := &TableController{}
+				rows := tracks(10)
+				var commits []commit
+				var state *wtest.SwapState
+				tree := tableTree(t, wtest.Swap{State: &state, Build: func() core.Widget {
+					return Table[track]{Rows: rows, Columns: favColumns(), Controller: ctrl,
+						OnCommit:    func(TableEdit) bool { return true },
+						OnRowCommit: func(row int) bool { commits = append(commits, commit{row, len(rows)}); return true }}
+				}})
+				var now uint32
+				clickAt(tree, cellAt(c.row, xBox), 0, &now)
+				if leave {
+					// The keyboard leaves for a button whose handler takes
+					// rows away without CommitRow.
+					clickAt(tree, below, 0, &now)
+				}
+				rows = rows[:5]
+				state.SetState(func() {})
+				frame(tree)
+				frame(tree)
+				want := c.want
+				if !leave {
+					want = nil
+				}
+				if !slices.Equal(commits, want) {
+					t.Errorf("leave %v: row commits %v", leave, commits)
+				}
+				if !leave && c.row >= 5 {
+					if r, ok := ctrl.EditingRow(); ok || !ctrl.CommitRow() {
+						t.Errorf("row edit on %d of 5 rows", r)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestDataTable_ContextMenuWaitsForTheRowCommit(t *testing.T) {
+	ctrl := &TableController{}
+	var log rowEditLog
+	var menus []int
+	refuse := true
+	tree := tableTree(t, Table[track]{Rows: tracks(10), Columns: favColumns(), Controller: ctrl,
+		OnCommit:      func(TableEdit) bool { return true },
+		OnRowCommit:   func(row int) bool { log.rowCommits = append(log.rowCommits, row); return !refuse },
+		OnContextMenu: func(row int, _ geom.Offset) { menus = append(menus, row) },
+	})
+	var now uint32
+	clickAt(tree, cellAt(3, xBox), 0, &now)
+	secondary := func() {
+		at := cellAt(6, xArtist)
+		now += 1000
+		tree.DispatchPointer(core.PointerEvent{Kind: core.PointerDown, Pos: at, Button: input.ButtonSecondary, Time: now})
+		tree.DispatchPointer(core.PointerEvent{Kind: core.PointerUp, Pos: at, Button: input.ButtonSecondary, Time: now})
+		wtest.Ops(tree, tableScreen)
+	}
+	secondary()
+	if row, _ := ctrl.FocusedCell(); row != 3 || editingRow(ctrl) != 3 {
+		t.Fatalf("after the refused press: focus on row %d, row edit on %d", row, editingRow(ctrl))
+	}
+	refuse = false
+	secondary()
+	if !slices.Equal(menus, []int{6}) || !slices.Equal(log.rowCommits, []int{3, 3}) {
+		t.Errorf("menus %v, row commits %v", menus, log.rowCommits)
+	}
+}
+
+func TestDataTable_RowEditKeysOnItsOwnRow(t *testing.T) {
+	t.Run("Shift+Space with the anchor on the row", func(t *testing.T) {
+		ctrl := &TableController{}
+		var log rowEditLog
+		tree := rowEditTable(t, ctrl, &log)
+		var now uint32
+		clickAt(tree, cellAt(3, xTitle), 0, &now)
+		tableKey(tree, input.KeyF2, 0)
+		tree.DispatchText("!")
+		tableKey(tree, input.KeyEnter, 0)
+		tableKey(tree, input.KeySpace, input.ModShift)
+		if len(log.rowCommits) != 0 || editingRow(ctrl) != 3 || !ctrl.IsSelected(3) {
+			t.Errorf("row commits %v, row edit on %d", log.rowCommits, editingRow(ctrl))
+		}
+	})
+	t.Run("Shift+Escape", func(t *testing.T) {
+		ctrl := &TableController{}
+		var log rowEditLog
+		tree := rowEditTable(t, ctrl, &log)
+		var now uint32
+		clickAt(tree, cellAt(3, xBox), 0, &now)
+		tableKey(tree, input.KeyEscape, input.ModShift)
+		if len(log.rowCancel) != 0 || editingRow(ctrl) != 3 {
+			t.Errorf("row cancels %v, row edit on %d", log.rowCancel, editingRow(ctrl))
+		}
+	})
 }

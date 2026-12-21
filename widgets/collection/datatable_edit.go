@@ -219,8 +219,41 @@ func (c *tableCore) rowMode() bool { return c.cfg.onRowCommit != nil || c.cfg.on
 
 // openRow opens the edit of row, when the table edits rows and none is open.
 func (c *tableCore) openRow(row int) {
-	if c.rowMode() && !c.rowEditing {
-		c.rowEditing, c.rowEdit = true, row
+	if !c.rowMode() || c.rowEditing {
+		return
+	}
+	c.rowEditing, c.rowEdit = true, row
+	c.rowKeyed, c.rowKey = c.cfg.key != nil && row < c.cfg.rows, nil
+	if c.rowKeyed {
+		c.rowKey = c.cfg.key(row)
+	}
+}
+
+// followRow keeps the row edit on its row as the rows of a build come in: by
+// its key, with RowKey, as the focus follows it, else by its index. The edit
+// of a cell of the row moves with it. A row edit whose row is gone closes
+// without a callback.
+func (c *tableCore) followRow() {
+	n := c.cfg.rows
+	switch {
+	case !c.rowMode():
+		c.rowEditing = false
+	case c.rowKeyed && c.cfg.key != nil:
+		if c.rowEdit < n && c.cfg.key(c.rowEdit) == c.rowKey {
+			return
+		}
+		for i := range n {
+			if c.cfg.key(i) == c.rowKey {
+				if c.editing && c.editRow == c.rowEdit {
+					c.editRow = i
+				}
+				c.rowEdit = i
+				return
+			}
+		}
+		c.rowEditing = false
+	case c.rowEdit >= n:
+		c.rowEditing = false
 	}
 }
 
@@ -239,7 +272,17 @@ func (c *tableCore) endRow(refocus bool) bool {
 	}
 	c.rowEditing = false
 	c.changed()
+	c.applyDue()
 	return true
+}
+
+// applyDue hands OnFilter the text the filter took while a refused row edit
+// held it back, once the row edit has closed.
+func (c *tableCore) applyDue() {
+	if c.filterDue {
+		c.filterDue = false
+		c.applyFilter()
+	}
 }
 
 // leaveRow ends the row edit before the cell in focus or the selection goes to
@@ -274,6 +317,7 @@ func (c *tableCore) cancelRow(reason TableCancelReason) {
 	if c.cfg.onRowCancel != nil {
 		c.cfg.onRowCancel(c.rowEdit)
 	}
+	c.applyDue()
 }
 
 // tableLeft follows the keyboard out of the table, to elsewhere in the
@@ -288,14 +332,27 @@ func (c *tableCore) tableLeft() {
 	c.post(c.leftSettled)
 }
 
-// leftSettled ends the row edit if the keyboard is still out of the table, or
-// keeps it open if OnRowCommit refuses, without taking the keyboard back. A
-// refused edit of a cell dropped as the keyboard left keeps it open too.
+// leftSettled keeps the row edit open after a refused edit of a cell dropped
+// as the keyboard left. Otherwise the handler that took the keyboard may have
+// changed the rows, which the build of this frame brings, so whether the
+// keyboard is out of the table, and the end of the row edit, wait for the
+// start of the frame after, in leftEnd.
 func (c *tableCore) leftSettled() {
-	c.leftPosted = false
 	keep := c.keepRow
 	c.keepRow = false
-	if keep || !c.base.Mounted() || c.focusInside() {
+	if keep {
+		c.leftPosted = false
+		return
+	}
+	c.post(c.leftEnd)
+}
+
+// leftEnd ends the row edit, on the row it follows to, if the keyboard is
+// still out of the table, or keeps it open if OnRowCommit refuses, without
+// taking the keyboard back.
+func (c *tableCore) leftEnd() {
+	c.leftPosted = false
+	if c.focusInside() {
 		return
 	}
 	c.endRow(false)
