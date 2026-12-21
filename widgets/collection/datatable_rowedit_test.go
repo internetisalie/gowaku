@@ -595,9 +595,9 @@ func TestDataTable_FilterEndsTheRowEdit(t *testing.T) {
 	}
 }
 
-// keyedTable shows rows by RowKey and keeps them sorted by title, as an app
+// sortedTable shows rows by RowKey and keeps them sorted by title, as an app
 // that sorts on each commit, into a new slice.
-func keyedTable(t *testing.T, ctrl *TableController, rows *[]track, edits *[]TableEdit, commits *[]string) (*core.Tree, **wtest.SwapState) {
+func sortedTable(t *testing.T, ctrl *TableController, rows *[]track, edits *[]TableEdit, commits *[]string) (*core.Tree, **wtest.SwapState) {
 	t.Helper()
 	var state *wtest.SwapState
 	tree := tableTree(t, wtest.Swap{State: &state, Build: func() core.Widget {
@@ -625,7 +625,7 @@ func TestDataTable_RowEditFollowsItsKey(t *testing.T) {
 		rows := tracks(10)
 		var edits []TableEdit
 		var commits []string
-		tree, state := keyedTable(t, ctrl, &rows, &edits, &commits)
+		tree, state := sortedTable(t, ctrl, &rows, &edits, &commits)
 		var now uint32
 		clickAt(tree, cellAt(2, xTitle), 0, &now)
 		tree.DispatchText("Z")
@@ -660,7 +660,7 @@ func TestDataTable_RowEditFollowsItsKey(t *testing.T) {
 		rows := tracks(10)
 		var edits []TableEdit
 		var commits []string
-		tree, _ := keyedTable(t, ctrl, &rows, &edits, &commits)
+		tree, _ := sortedTable(t, ctrl, &rows, &edits, &commits)
 		var now uint32
 		clickAt(tree, cellAt(2, xTitle), 0, &now)
 		tree.DispatchText("Z")
