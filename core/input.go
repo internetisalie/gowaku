@@ -547,22 +547,12 @@ func (t *Tree) WindowFocused() bool { return t.windowFocused }
 // above the one that handled a press, path[0], as a native button takes it on
 // click. A FocusTarget that does not take focus now (CanFocus is false, or it
 // is inside a hidden Hider) is passed over, so that a Focus around an
-// InteractiveViewer without keys still gets the press. One passed over that has
-// the focus on an object below it keeps it there: a table hands the keyboard
-// among its cells and editors itself, and a Focus around it must not take it.
-// If there is none, the focus stays where it is, so that dragging a scroll bar
-// keeps a field in focus.
+// InteractiveViewer without keys still gets the press. If there is none, the
+// focus stays where it is, so that dragging a scroll bar keeps a field in focus.
 func (t *Tree) focusOnPress(path []RenderObject) {
 	for _, ro := range path {
-		f, ok := ro.(FocusTarget)
-		if !ok {
-			continue
-		}
-		if f.CanFocus() && !insideHidden(ro) {
+		if f, ok := ro.(FocusTarget); ok && f.CanFocus() && !insideHidden(ro) {
 			t.RequestFocus(f)
-			return
-		}
-		if t.focus != nil && isAncestor(ro, t.focus) {
 			return
 		}
 	}

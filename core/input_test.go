@@ -346,23 +346,6 @@ func TestFocus_PressSkipsTargetsThatCannotFocus(t *testing.T) {
 	}
 }
 
-func TestFocus_PressKeepsTheKeyboardBelowATargetThatCannotFocus(t *testing.T) {
-	var log []string
-	tree := inputTree(t, probe{
-		name: "outer", log: &log, focus: true, size: geom.Size{W: 100, H: 100},
-		child: probe{
-			name: "middle", log: &log, handle: true, size: geom.Size{W: 60, H: 60},
-			child: probe{name: "inner", log: &log, focus: true, size: geom.Size{W: 20, H: 20}},
-		},
-	})
-	tree.DispatchKey(KeyEvent{Key: input.KeyTab, Modifiers: input.ModShift})
-	log = nil
-	tree.DispatchPointer(PointerEvent{Kind: PointerDown, Pos: at(60, 60)})
-	if got, want := joined(log), "middle:down"; got != want {
-		t.Errorf("got %s, want %s", got, want)
-	}
-}
-
 func TestFocus_WindowBlurKeepsTheTarget(t *testing.T) {
 	var log []string
 	tree := inputTree(t, focusRow(&log))

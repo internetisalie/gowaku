@@ -499,13 +499,11 @@ func (c *tableCore) key(e *core.KeyEvent) bool {
 
 // focusNow moves the keyboard to the object of the cell in focus at once,
 // or to the table while the cell has none, so that keys pressed before the
-// next layout still reach the table. The layout moves it on to the cell. It
-// takes the keyboard from wherever it is, such as the editor a click closed
-// or a Focus around the table, as a dialog has.
+// next layout still reach the table. The layout moves it on to the cell.
 func (c *tableCore) focusNow() {
 	if c.ro == nil || !c.ro.Attached() {
 		return
 	}
 	c.refocus = true
-	c.ro.syncFocus(true)
+	c.ro.syncFocus()
 }

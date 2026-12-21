@@ -188,23 +188,22 @@ func (r *renderTable) Layout(cs layout.Constraints) geom.Size {
 		// without a scroll.
 		c.syncHosts()
 	}
-	r.syncFocus(false)
+	r.syncFocus()
 	return sz
 }
 
 // syncFocus keeps the keyboard on the object that shows the cell in focus,
 // when the table has it: the cell, or the table itself while the cell is out
-// of view. Once an editor closed and took the keyboard with it, refocus also
-// takes the keyboard when nothing has it; the table does not take it from
-// elsewhere, such as a filter that opened since. take, for a click or a key
-// on the table, takes it from wherever it is.
-func (r *renderTable) syncFocus(take bool) {
+// of view. After a click, or once an editor closed and took the keyboard with
+// it, refocus also takes the keyboard when nothing has it; the table never
+// takes it from elsewhere, such as a filter that opened since.
+func (r *renderTable) syncFocus() {
 	c := r.c
 	if c.editing {
 		return
 	}
 	focus := r.Focused()
-	mine := take || core.RenderObject(focus) == r
+	mine := core.RenderObject(focus) == r
 	if cell, ok := focus.(*renderTableCell); ok && cell.c == c {
 		mine = true
 	}
