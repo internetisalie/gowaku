@@ -32,9 +32,15 @@ type rowEditLog struct {
 // editable) to 360, Plays to 460 and Fav to 560.
 func rowEditTable(t *testing.T, ctrl *TableController, log *rowEditLog) *core.Tree {
 	t.Helper()
+	return rowEditTableIn(t, ctrl, log, func(w core.Widget) core.Widget { return w })
+}
+
+// rowEditTableIn is rowEditTable inside what wrap puts around it.
+func rowEditTableIn(t *testing.T, ctrl *TableController, log *rowEditLog, wrap func(core.Widget) core.Widget) *core.Tree {
+	t.Helper()
 	cols := append(trackColumns(), TableColumn[track]{Title: "Fav", Width: 100, Kind: CellCheck,
 		Checked: func(track) bool { return false }, OnCheck: func(row int, _ bool) { log.checks = append(log.checks, row) }})
-	return tableTree(t, Table[track]{Rows: tracks(10), Columns: cols, Controller: ctrl,
+	return tableTree(t, wrap(Table[track]{Rows: tracks(10), Columns: cols, Controller: ctrl,
 		OnCommit: func(e TableEdit) bool {
 			log.edits = append(log.edits, e)
 			return !log.refuseCell
@@ -48,7 +54,14 @@ func rowEditTable(t *testing.T, ctrl *TableController, log *rowEditLog) *core.Tr
 		OnRowCancel: func(row int) { log.rowCancel = append(log.rowCancel, row) },
 		OnSort:      func(s TableSort) { log.sorts = append(log.sorts, s) },
 		OnFilter:    func(_ int, f TableFilter) { log.filters = append(log.filters, f) },
-	})
+	}))
+}
+
+// inDialog puts the table in a Focus that takes the keyboard, as
+// overlay.ShowDialog puts its content: a press that passes over the table
+// gives the keyboard to the dialog.
+func inDialog(w core.Widget) core.Widget {
+	return interact.Focus{Enabled: true, Autofocus: true, OnKey: func(*core.KeyEvent) bool { return false }, Child: w}
 }
 
 // cellAt returns a point in the cell of row r at x, while the table is at the
@@ -150,6 +163,55 @@ func TestDataTable_ClickInTheRowKeepsTheRowEdit(t *testing.T) {
 				t.Errorf("leaving the row: row commits %v", log.rowCommits)
 			}
 		})
+	}
+}
+
+func TestDataTable_ClickInTheRowKeepsTheRowEditInADialog(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		x    float32
+	}{
+		{"text cell", xArtist},
+		{"editable cell", xPlays},
+		{"check box", xBox},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctrl := &TableController{}
+			var log rowEditLog
+			tree := rowEditTableIn(t, ctrl, &log, inDialog)
+			var now uint32
+			// A button outside the table, such as Add, opens the editor of a
+			// row while the dialog has the keyboard.
+			ctrl.EditCell(1, 0)
+			settle(tree)
+			if r := editingRow(ctrl); r != 1 || editorOf(tree) == nil {
+				t.Fatalf("EditCell opened the edit of row %d, editor %v", r, editorOf(tree))
+			}
+			tree.DispatchText("!")
+			settle(tree)
+			clickAt(tree, cellAt(1, c.x), 0, &now)
+			settle(tree)
+			if r, ok := ctrl.EditingRow(); !ok || r != 1 || len(log.rowCommits) != 0 {
+				t.Fatalf("after the click: row edit on %d (%v), row commits %v", r, ok, log.rowCommits)
+			}
+			tableKey(tree, input.KeyDown, 0)
+			if !slices.Equal(log.rowCommits, []int{1}) {
+				t.Errorf("leaving the row: row commits %v", log.rowCommits)
+			}
+		})
+	}
+}
+
+func TestDataTable_ClickInADialogTakesTheKeyboard(t *testing.T) {
+	ctrl := &TableController{}
+	var log rowEditLog
+	tree := rowEditTableIn(t, ctrl, &log, inDialog)
+	var now uint32
+	clickAt(tree, cellAt(2, xTitle), 0, &now)
+	settle(tree)
+	tableKey(tree, input.KeyDown, 0)
+	if row, _ := ctrl.FocusedCell(); row != 3 {
+		t.Errorf("Down after the click: focus on row %d", row)
 	}
 }
 
