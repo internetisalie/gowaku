@@ -188,22 +188,23 @@ func (r *renderTable) Layout(cs layout.Constraints) geom.Size {
 		// without a scroll.
 		c.syncHosts()
 	}
-	r.syncFocus()
+	r.syncFocus(false)
 	return sz
 }
 
 // syncFocus keeps the keyboard on the object that shows the cell in focus,
 // when the table has it: the cell, or the table itself while the cell is out
-// of view. After a click, or once an editor closed and took the keyboard with
-// it, refocus also takes the keyboard when nothing has it; the table never
-// takes it from elsewhere, such as a filter that opened since.
-func (r *renderTable) syncFocus() {
+// of view. Once an editor closed and took the keyboard with it, refocus also
+// takes the keyboard when nothing has it; the table does not take it from
+// elsewhere, such as a filter that opened since. take, for a click or a key
+// on the table, takes it from wherever it is.
+func (r *renderTable) syncFocus(take bool) {
 	c := r.c
 	if c.editing {
 		return
 	}
 	focus := r.Focused()
-	mine := core.RenderObject(focus) == r || r.inEditor(focus)
+	mine := take || core.RenderObject(focus) == r
 	if cell, ok := focus.(*renderTableCell); ok && cell.c == c {
 		mine = true
 	}
@@ -232,21 +233,6 @@ func (r *renderTable) syncFocus() {
 	if core.FocusTarget(r) != focus {
 		r.RequestFocus()
 	}
-}
-
-// inEditor reports whether focus is in the editor of a cell that is still in
-// the tree: one that a click just closed keeps the keyboard until the build
-// takes it away, and the keyboard goes from it to the cell in focus.
-func (r *renderTable) inEditor(focus core.FocusTarget) bool {
-	if r.editor == nil || focus == nil {
-		return false
-	}
-	for ro := core.RenderObject(focus); ro != nil; ro = ro.Parent() {
-		if ro == r.editor {
-			return true
-		}
-	}
-	return false
 }
 
 // focusCell returns the object of the cell in focus, or nil if it is out of
