@@ -192,7 +192,7 @@ func (c *tableCore) canceled(reason TableCancelReason) {
 // takes the keyboard back from wherever it went, such as a Focus around the
 // table that took the press.
 func (c *tableCore) reopenRefused() {
-	if !c.rowMode() || !c.editing {
+	if !c.rowMode() {
 		return
 	}
 	c.editStart = c.editText
@@ -251,7 +251,7 @@ func (c *tableCore) openRow(row int) {
 // followRow keeps the row edit on its row as the rows of a build come in: by
 // its key, with RowKey, as the focus follows it, else by its index. The edit
 // of a cell of the row moves with it. A row edit whose row is gone closes
-// without a callback.
+// without a callback, and so does the edit of its cell.
 func (c *tableCore) followRow() {
 	n := c.cfg.rows
 	switch {
@@ -269,6 +269,11 @@ func (c *tableCore) followRow() {
 				c.rowEdit = i
 				return
 			}
+		}
+		// The edit of a cell of the row goes with it, as the editor of a row
+		// past the end does.
+		if c.editing && c.editRow == c.rowEdit {
+			c.editing = false
 		}
 		c.rowEditing = false
 	case c.rowEdit >= n:

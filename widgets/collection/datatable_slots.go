@@ -411,7 +411,7 @@ func (r *renderTableCell) HandleHover(inside bool) {
 // it stays one stop of Tab.
 func (r *renderTableCell) CanFocus() bool {
 	c := r.c
-	return !c.editing && !c.pressed && c.ro != nil && c.ro.focusCell() == r
+	return r == c.held || !c.editing && !c.pressed && c.ro != nil && c.ro.focusCell() == r
 }
 
 // HandleKey implements core.FocusTarget. The keys go on to the table.

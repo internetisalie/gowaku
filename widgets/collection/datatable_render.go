@@ -188,7 +188,7 @@ func (r *renderTable) Layout(cs layout.Constraints) geom.Size {
 		// without a scroll.
 		c.syncHosts()
 	}
-	c.pressed = false
+	c.pressed, c.held = false, nil
 	r.syncFocus()
 	return sz
 }

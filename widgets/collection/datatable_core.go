@@ -146,6 +146,11 @@ type tableCore struct {
 	// through the build before that layout, which drops the focus of an
 	// object that no longer takes it.
 	pressed bool
+	// held is a widget cell that kept a press from its widget because
+	// OnCommit refused the edit of the open cell, until the next layout of
+	// the table: it takes the keyboard for the press, in place of the
+	// widget, until the editor opened anew takes it back.
+	held *renderTableCell
 	// menuPress is a press of the secondary button on menuRow that the
 	// table keeps for OnContextMenu.
 	menuPress bool

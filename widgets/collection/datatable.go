@@ -402,15 +402,17 @@ type Table[T any] struct {
 	// sort is not asked for; the filter goes once the row edit closes. When
 	// the keyboard left the table, the row edit stays open and the table does
 	// not take the keyboard back. An edit of a cell that OnCommit refuses is
-	// never dropped: a move it holds back keeps everything where it is and
-	// opens the editor anew with its text, which takes the keyboard back;
+	// never dropped: a move it holds back, a press on the widget of another
+	// cell among them, keeps everything where it is and opens the editor anew
+	// with its text, which takes the keyboard back;
 	// when the keyboard leaves the table, the text stays in the editor as the
 	// pending edit of the row, which CommitRow tries again and CancelRow
 	// discards. Nil OnRowCommit accepts every row.
 	//
 	// With RowKey the row edit follows the key of its row, as the focus does,
 	// so that OnCommit may sort the rows; without it, it stays at its index.
-	// It closes without a callback when its row is gone. Of the methods of
+	// It closes without a callback when its row is gone, and so does the edit
+	// of a cell of the row. Of the methods of
 	// TableController only EditCell and Select end the row edit: call
 	// CommitRow before the others, and before changing the rows from outside
 	// the table.
