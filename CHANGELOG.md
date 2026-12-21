@@ -12,7 +12,7 @@ All notable changes to gowaku are recorded here. The format follows [Keep a Chan
 
 ### Fixed
 
-- `collection.Table` in a dialog, or in any `interact.Focus` that takes focus: a click on another cell or a check box of the row whose editor is open gave the keyboard to the dialog, which ended the row edit through `OnRowCommit`; a click on a cell did not give the table the keyboard, so the arrows did not reach it. Outside a dialog, the same click left the keyboard on nothing. A press now keeps the keyboard below a `FocusTarget` that cannot take focus itself, rather than giving it to a `Focus` further out (ADR 0166), and a click or a key on a table takes the keyboard from wherever it is.
+- `collection.Table`: a press on the table now gives it the keyboard, as a click on a focusable grid does, and the layout moves it on to the cell in focus. Before, the table did not take a press while its cell in focus was in view. In a dialog, or in any `interact.Focus` that takes focus, the press then gave the keyboard to the dialog. A click on another cell or the check box of the row whose editor was open therefore ended the row edit through `OnRowCommit`, and a click on a cell left the arrows with the dialog. Outside a dialog, the same click left the keyboard on nothing.
 
 ### Changed
 

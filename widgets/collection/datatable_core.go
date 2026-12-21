@@ -141,6 +141,11 @@ type tableCore struct {
 	drag                   tableDrag
 	// refocus asks the next layout to give the keyboard to the cell in focus.
 	refocus bool
+	// pressed is a press that the table took, from the press until the next
+	// layout of the table: the table takes the keyboard for it, and keeps it
+	// through the build before that layout, which drops the focus of an
+	// object that no longer takes it.
+	pressed bool
 	// menuPress is a press of the secondary button on menuRow that the
 	// table keeps for OnContextMenu.
 	menuPress bool

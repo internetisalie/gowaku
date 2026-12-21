@@ -215,6 +215,42 @@ func TestDataTable_ClickInADialogTakesTheKeyboard(t *testing.T) {
 	}
 }
 
+func TestDataTable_RefusedClickKeepsTheEditorsKeyboard(t *testing.T) {
+	ctrl := &TableController{}
+	var log rowEditLog
+	tree := rowEditTable(t, ctrl, &log)
+	var now uint32
+	clickAt(tree, cellAt(1, xTitle), 0, &now)
+	tableKey(tree, input.KeyF2, 0)
+	tree.DispatchText("!")
+	settle(tree)
+	log.refuseCell = true
+	clickAt(tree, cellAt(3, xTitle), 0, &now)
+	settle(tree)
+	if editorOf(tree) == nil || editingRow(ctrl) != 1 || len(log.cancels) != 0 {
+		t.Fatalf("after the refused click: editor %v, row edit on %d, cancels %v", editorOf(tree), editingRow(ctrl), log.cancels)
+	}
+}
+
+func TestDataTable_PressTakesTheKeyboardToTheCell(t *testing.T) {
+	tree := tableTree(t, Table[track]{Rows: tracks(2), Columns: trackColumns()})
+	var now uint32
+	clickAt(tree, cellAt(0, xTitle), 0, &now)
+	settle(tree)
+	// Below the rows, the press changes nothing in the table.
+	clickAt(tree, cellAt(5, xTitle), 0, &now)
+	settle(tree)
+	if _, ok := tree.Focused().(*renderTableCell); !ok {
+		t.Fatalf("after a press below the rows the keyboard is on %T", tree.Focused())
+	}
+	// The table is one stop of Tab: Shift+Tab leaves the cell for none of
+	// the table's own objects.
+	tableKey(tree, input.KeyTab, input.ModShift)
+	if _, ok := tree.Focused().(*renderTable); ok {
+		t.Errorf("Shift+Tab after the press stopped on the table")
+	}
+}
+
 func TestDataTable_RowEditStaysOpenInsideTheRow(t *testing.T) {
 	ctrl := &TableController{}
 	var log rowEditLog
