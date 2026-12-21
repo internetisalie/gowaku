@@ -312,7 +312,7 @@ func withField(typed *string) func(core.Widget) core.Widget {
 // out is a point of the field of withField.
 var out = geom.Offset{X: 50, Y: tableTestHeight - tableRowHeight}
 
-// fieldText is the text of the text field labelled label, and whether there
+// fieldText is the text of the text field labeled label, and whether there
 // is one.
 func fieldText(tree *core.Tree, label string) (string, bool) {
 	var got *semantics.Node
