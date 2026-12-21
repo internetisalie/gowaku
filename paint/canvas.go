@@ -608,7 +608,10 @@ func (c *Canvas) DrawLayer(l *Layer, off geom.Offset) {
 	}
 	origin := c.place(off)
 	bounds := l.bounds.Translate(origin)
-	if l.Empty() || !c.visible(bounds) {
+	// An empty layer keeps its command: whoever records the layer again later
+	// does not record this canvas again, so the command is what shows the
+	// layer once it holds something, as a toast does that starts transparent.
+	if !l.Empty() && !c.visible(bounds) {
 		return
 	}
 	c.list.Ops = append(c.list.Ops, Op{
