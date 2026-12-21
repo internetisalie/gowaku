@@ -72,7 +72,7 @@ func (s *selectionAreaState) Build(ctx core.BuildContext) core.Widget {
 	}
 	return selectionRegion{
 		sel:    &s.sel,
-		color:  th.Color.Accent.WithAlpha(selectionOpacity),
+		color:  th.Color.SelectionOr(th.Color.Accent.WithAlpha(selectionOpacity)),
 		onMenu: onMenu,
 		child:  s.Widget().Child,
 	}
