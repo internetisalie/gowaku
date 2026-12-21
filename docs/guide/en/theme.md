@@ -119,6 +119,7 @@ Colors are named for what they do, not for their hue:
 | `Hair` | A line. |
 | `Fill`, `FillStrong` | Quiet grounds that work on any surface. |
 | `Accent`, `OnAccent`, `AccentInk`, `AccentTint` | The accent fill, text on it, the accent as text or a thin line, and the mark of a selection. |
+| `Selection` | Optional. The ground of selected text in a text field, a selection area and the code editor. Unset, which is what `NewColors` and `FromAccent` give, a field and a selection area use `Accent` at a quarter and the editor uses `AccentTint`. Set it in a theme whose `Accent` or `AccentTint` is too close to the ground for a selection to show; read it with `Colors.SelectionOr`. |
 | `Danger`, `Success` | Destructive actions and errors; what went well. Both read as text on every surface, and in the light theme carry white text as a fill. |
 | `Warning` | What needs attention before it goes wrong. A bright amber for icons, dots, borders and tints; it is not meant for text, so set the words in `Ink` beside it. |
 | `Shadow`, `Scrim` | The color of shadows; what covers a page behind a dialog. |

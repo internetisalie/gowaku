@@ -62,6 +62,14 @@ type Colors struct {
 	// AccentTint marks what is selected. Ink reads on it, also under Fill;
 	// the other inks for text take their colors from OnTint there.
 	AccentTint geom.Color
+	// Selection is the ground of selected text: in a text field, a selection
+	// area and the code editor. It is optional: the zero value, which NewColors
+	// and FromAccent leave, selects the library's own marks, Accent at a quarter
+	// for a field and a selection area and AccentTint for the editor. The text
+	// stays in its own ink on it, so pick a color that Ink reads on, as it does
+	// on the page; a translucent one lets the ground show through. Use
+	// SelectionOr to read it.
+	Selection geom.Color
 	// Danger is the color of destructive actions and of errors. It reads as
 	// text at 4.5:1 on every surface, also under Fill (ADR 0123).
 	Danger geom.Color
@@ -108,6 +116,15 @@ func NewColors(accent geom.Color, b Brightness) Colors {
 		Accent: a.Tone(45), OnAccent: white, AccentInk: a.Tone(41), AccentTint: a.Tone(45).WithAlpha(0.12),
 		Danger: red.Tone(41), Success: green.Tone(41), Warning: amber.Tone(70), Shadow: black.WithAlpha(0.16), Scrim: black.WithAlpha(0.25),
 	}
+}
+
+// SelectionOr returns Selection, or fallback where Selection is unset. A color
+// with no opacity is unset: a selection that cannot be seen is not one.
+func (c Colors) SelectionOr(fallback geom.Color) geom.Color {
+	if c.Selection.A == 0 {
+		return fallback
+	}
+	return c.Selection
 }
 
 // Over returns layer composited at opacity over base.

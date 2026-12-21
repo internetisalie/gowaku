@@ -119,6 +119,7 @@ func section(ctx gowaku.BuildContext, title, note string) gowaku.Widget {
 | `Hair` | 罫線。 |
 | `Fill`, `FillStrong` | どの面の上でも使える控えめな背景。 |
 | `Accent`, `OnAccent`, `AccentInk`, `AccentTint` | アクセントの塗り、その上に載せる文字、文字や細い線として使うアクセント、選択状態の表示。 |
+| `Selection` | 省略できる。テキストフィールド、選択エリア、コードエディタで選んだ文字の地。未設定（`NewColors` と `FromAccent` が返す値）なら、フィールドと選択エリアは `Accent` の 4 分の 1 の濃さ、エディタは `AccentTint` を使う。`Accent` や `AccentTint` が地に近すぎて選択が見えないテーマで設定する。読むときは `Colors.SelectionOr` を使う。 |
 | `Danger`、`Success` | 破壊的な操作とエラー。成功したこと。どちらもすべての面で文字として読め、ライトテーマでは塗りとして白い文字を載せられる。 |
 | `Warning` | 問題になる前に注意を促すこと。アイコン、点、枠線、薄い塗りに使う明るい琥珀色で、文字には使わない。文言は横に `Ink` で書く。 |
 | `Shadow`, `Scrim` | 影の色。ダイアログの背後でページを覆う色。 |

@@ -311,7 +311,7 @@ func (s *textFieldState) Build(ctx core.BuildContext) core.Widget {
 		look: fieldLook{
 			caret:       c.AccentInk,
 			placeholder: c.Ink3,
-			selection:   c.Accent.WithAlpha(selectionOpacity),
+			selection:   c.SelectionOr(c.Accent.WithAlpha(selectionOpacity)),
 			target:      c.Accent.WithAlpha(kit.TargetOpacity),
 		},
 	}

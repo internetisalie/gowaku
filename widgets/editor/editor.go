@@ -255,7 +255,7 @@ func (s *textEditorState) Build(ctx core.BuildContext) core.Widget {
 		view:   s.view(),
 		look: editorLook{
 			caret:        c.AccentInk,
-			selection:    c.AccentTint,
+			selection:    c.SelectionOr(c.AccentTint),
 			match:        c.Accent.WithAlpha(matchOpacity),
 			currentMatch: c.AccentInk.WithAlpha(currentMatchOpacity),
 			currentLine:  c.Fill,
