@@ -110,6 +110,49 @@ func doubleClickAt(tree *core.Tree, pos geom.Offset, now *uint32) {
 	wtest.Ops(tree, tableScreen)
 }
 
+// settle runs frames until the posted work of the table has run out, as a
+// window does after a click: a check of whether the keyboard left the table
+// sees the focus as the click left it, before any later input.
+func settle(tree *core.Tree) {
+	for range 4 {
+		frame(tree)
+	}
+}
+
+func TestDataTable_ClickInTheRowKeepsTheRowEdit(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		x    float32
+	}{
+		{"text cell", xArtist},
+		{"editable cell", xPlays},
+		{"check box", xBox},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctrl := &TableController{}
+			var log rowEditLog
+			tree := rowEditTable(t, ctrl, &log)
+			var now uint32
+			clickAt(tree, cellAt(1, xTitle), 0, &now)
+			tableKey(tree, input.KeyF2, 0)
+			tree.DispatchText("!")
+			settle(tree)
+			clickAt(tree, cellAt(1, c.x), 0, &now)
+			settle(tree)
+			if r, ok := ctrl.EditingRow(); !ok || r != 1 || len(log.rowCommits) != 0 {
+				t.Fatalf("after the click: row edit on %d (%v), row commits %v", r, ok, log.rowCommits)
+			}
+			if row, _ := ctrl.FocusedCell(); row != 1 || tree.Focused() == nil {
+				t.Errorf("after the click: focus on row %d, the keyboard on %v", row, tree.Focused())
+			}
+			tableKey(tree, input.KeyDown, 0)
+			if !slices.Equal(log.rowCommits, []int{1}) {
+				t.Errorf("leaving the row: row commits %v", log.rowCommits)
+			}
+		})
+	}
+}
+
 func TestDataTable_RowEditStaysOpenInsideTheRow(t *testing.T) {
 	ctrl := &TableController{}
 	var log rowEditLog
