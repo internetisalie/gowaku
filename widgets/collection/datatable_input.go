@@ -29,6 +29,12 @@ func (c *tableCore) pointer(e *core.PointerEvent) {
 	case core.PointerDown:
 		c.menuPress = false
 		e.Handled = c.press(e)
+		c.pressed = e.Handled
+		if c.pressed {
+			// The layout moves the keyboard on from the table to the cell
+			// in focus.
+			c.relayout()
+		}
 	case core.PointerMove:
 		c.dragTo(e.Pos.X)
 	case core.PointerUp:

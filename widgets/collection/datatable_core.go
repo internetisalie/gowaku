@@ -141,6 +141,16 @@ type tableCore struct {
 	drag                   tableDrag
 	// refocus asks the next layout to give the keyboard to the cell in focus.
 	refocus bool
+	// pressed is a press that the table took, from the press until the next
+	// layout of the table: the table takes the keyboard for it, and keeps it
+	// through the build before that layout, which drops the focus of an
+	// object that no longer takes it.
+	pressed bool
+	// held is a widget cell that kept a press from its widget because
+	// OnCommit refused the edit of the open cell, until the next layout of
+	// the table: it takes the keyboard for the press, in place of the
+	// widget, until the editor opened anew takes it back.
+	held *renderTableCell
 	// menuPress is a press of the secondary button on menuRow that the
 	// table keeps for OnContextMenu.
 	menuPress bool
@@ -157,8 +167,8 @@ type tableCore struct {
 	// Table.OnRowCommit or OnRowCancel turn on. While both are open, editRow
 	// is rowEdit. rowKeyed says the table had RowKey when the row edit
 	// opened, and rowKey is the key of its row then, which the row edit
-	// follows. keepRow says the editor just dropped a refused edit as the
-	// keyboard left the table, which keeps the row edit open.
+	// follows. keepRow says the editor just kept or dropped a refused edit as
+	// the keyboard left the table, which keeps the row edit open.
 	rowEditing bool
 	rowEdit    int
 	rowKeyed   bool
@@ -352,7 +362,8 @@ func (c *tableCore) build(ctx core.BuildContext, shaper *text.Shaper, cfg tableC
 	}
 	if c.editing {
 		// Each opening is a new editor, which takes the keyboard anew.
-		children = append(children, core.Keyed(c.editSeq, focusFirst{onLeave: c.editorLeft, child: c.editor()}))
+		seq := c.editSeq
+		children = append(children, core.Keyed(seq, focusFirst{onLeave: func() { c.editorLeft(seq) }, child: c.editor()}))
 	}
 	view := tableBody{c: c, children: children}
 	inner := basic.ScrollFrame{Axis: layout.Horizontal, State: &c.horz, View: view}

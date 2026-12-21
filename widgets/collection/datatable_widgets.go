@@ -210,7 +210,8 @@ func (r *renderTableCell) layoutWidget(sz geom.Size) {
 
 // HitTest implements core.RenderObject. A widget that waits to build again
 // for the row of its row object is not hit; any other child is, as by
-// default.
+// default. While the editor of a row edit is open, the cell comes before its
+// widget, so that it has the press first (guardsWidget).
 func (r *renderTableCell) HitTest(pos geom.Offset, res *core.HitTestResult) bool {
 	if r.isWidget() && !r.widgetShown() {
 		sz := r.Size()
@@ -220,7 +221,39 @@ func (r *renderTableCell) HitTest(pos geom.Offset, res *core.HitTestResult) bool
 		res.Path = append(res.Path, r)
 		return true
 	}
-	return r.RenderBase.HitTest(pos, res)
+	n := len(res.Path)
+	if !r.RenderBase.HitTest(pos, res) {
+		return false
+	}
+	if last := len(res.Path) - 1; last > n && r.guardsWidget() {
+		copy(res.Path[n+1:], res.Path[n:last])
+		res.Path[n] = r
+	}
+	return true
+}
+
+// guardsWidget reports whether a press on the widget of the cell asks
+// OnCommit first: the widget of a row, while the editor of a row edit is
+// open.
+func (r *renderTableCell) guardsWidget() bool {
+	c := r.c
+	return c.editing && c.rowMode() && r.isWidget()
+}
+
+// HandlePointer implements core.PointerTarget. A press on the widget of the
+// cell while the editor of a row edit is open commits the edit first. If
+// OnCommit refuses, the press is refused, as on another cell: the widget does
+// not get it, the cell holds the keyboard for it, and the editor opens anew
+// with its text and takes the keyboard back. Otherwise the press goes on to
+// the widget.
+func (r *renderTableCell) HandlePointer(e *core.PointerEvent) {
+	c := r.c
+	if e.Kind != core.PointerDown || !r.guardsWidget() || c.commitEdit(false) {
+		return
+	}
+	e.Handled = true
+	c.held = r
+	c.reopenRefused()
 }
 
 // FocusWithinChanged implements core.FocusWithinListener. When the keyboard

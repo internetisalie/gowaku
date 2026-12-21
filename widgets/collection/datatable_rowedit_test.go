@@ -5,12 +5,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bankai-tensei/gowaku/widgets/basic"
+	"github.com/bankai-tensei/gowaku/widgets/field"
 	"github.com/bankai-tensei/gowaku/widgets/interact"
 	"github.com/bankai-tensei/gowaku/widgets/internal/wtest"
 
 	"github.com/bankai-tensei/gowaku/core"
 	"github.com/bankai-tensei/gowaku/geom"
 	"github.com/bankai-tensei/gowaku/input"
+	"github.com/bankai-tensei/gowaku/layout"
 	"github.com/bankai-tensei/gowaku/semantics"
 )
 
@@ -32,9 +35,15 @@ type rowEditLog struct {
 // editable) to 360, Plays to 460 and Fav to 560.
 func rowEditTable(t *testing.T, ctrl *TableController, log *rowEditLog) *core.Tree {
 	t.Helper()
+	return rowEditTableIn(t, ctrl, log, func(w core.Widget) core.Widget { return w })
+}
+
+// rowEditTableIn is rowEditTable inside what wrap puts around it.
+func rowEditTableIn(t *testing.T, ctrl *TableController, log *rowEditLog, wrap func(core.Widget) core.Widget) *core.Tree {
+	t.Helper()
 	cols := append(trackColumns(), TableColumn[track]{Title: "Fav", Width: 100, Kind: CellCheck,
 		Checked: func(track) bool { return false }, OnCheck: func(row int, _ bool) { log.checks = append(log.checks, row) }})
-	return tableTree(t, Table[track]{Rows: tracks(10), Columns: cols, Controller: ctrl,
+	return tableTree(t, wrap(Table[track]{Rows: tracks(10), Columns: cols, Controller: ctrl,
 		OnCommit: func(e TableEdit) bool {
 			log.edits = append(log.edits, e)
 			return !log.refuseCell
@@ -48,7 +57,14 @@ func rowEditTable(t *testing.T, ctrl *TableController, log *rowEditLog) *core.Tr
 		OnRowCancel: func(row int) { log.rowCancel = append(log.rowCancel, row) },
 		OnSort:      func(s TableSort) { log.sorts = append(log.sorts, s) },
 		OnFilter:    func(_ int, f TableFilter) { log.filters = append(log.filters, f) },
-	})
+	}))
+}
+
+// inDialog puts the table in a Focus that takes the keyboard, as
+// overlay.ShowDialog puts its content: a press that passes over the table
+// gives the keyboard to the dialog.
+func inDialog(w core.Widget) core.Widget {
+	return interact.Focus{Enabled: true, Autofocus: true, OnKey: func(*core.KeyEvent) bool { return false }, Child: w}
 }
 
 // cellAt returns a point in the cell of row r at x, while the table is at the
@@ -108,6 +124,517 @@ func doubleClickAt(tree *core.Tree, pos geom.Offset, now *uint32) {
 		tree.DispatchPointer(core.PointerEvent{Kind: core.PointerUp, Pos: pos, Time: *now})
 	}
 	wtest.Ops(tree, tableScreen)
+}
+
+// settle runs frames until the posted work of the table has run out, as a
+// window does after a click: a check of whether the keyboard left the table
+// sees the focus as the click left it, before any later input.
+func settle(tree *core.Tree) {
+	for range 4 {
+		frame(tree)
+	}
+}
+
+func TestDataTable_ClickInTheRowKeepsTheRowEdit(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		x    float32
+	}{
+		{"text cell", xArtist},
+		{"editable cell", xPlays},
+		{"check box", xBox},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctrl := &TableController{}
+			var log rowEditLog
+			tree := rowEditTable(t, ctrl, &log)
+			var now uint32
+			clickAt(tree, cellAt(1, xTitle), 0, &now)
+			tableKey(tree, input.KeyF2, 0)
+			tree.DispatchText("!")
+			settle(tree)
+			clickAt(tree, cellAt(1, c.x), 0, &now)
+			settle(tree)
+			if r, ok := ctrl.EditingRow(); !ok || r != 1 || len(log.rowCommits) != 0 {
+				t.Fatalf("after the click: row edit on %d (%v), row commits %v", r, ok, log.rowCommits)
+			}
+			if row, _ := ctrl.FocusedCell(); row != 1 || tree.Focused() == nil {
+				t.Errorf("after the click: focus on row %d, the keyboard on %v", row, tree.Focused())
+			}
+			tableKey(tree, input.KeyDown, 0)
+			if !slices.Equal(log.rowCommits, []int{1}) {
+				t.Errorf("leaving the row: row commits %v", log.rowCommits)
+			}
+		})
+	}
+}
+
+func TestDataTable_ClickInTheRowKeepsTheRowEditInADialog(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		x    float32
+	}{
+		{"text cell", xArtist},
+		{"editable cell", xPlays},
+		{"check box", xBox},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctrl := &TableController{}
+			var log rowEditLog
+			tree := rowEditTableIn(t, ctrl, &log, inDialog)
+			var now uint32
+			// A button outside the table, such as Add, opens the editor of a
+			// row while the dialog has the keyboard.
+			ctrl.EditCell(1, 0)
+			settle(tree)
+			if r := editingRow(ctrl); r != 1 || editorOf(tree) == nil {
+				t.Fatalf("EditCell opened the edit of row %d, editor %v", r, editorOf(tree))
+			}
+			tree.DispatchText("!")
+			settle(tree)
+			clickAt(tree, cellAt(1, c.x), 0, &now)
+			settle(tree)
+			if r, ok := ctrl.EditingRow(); !ok || r != 1 || len(log.rowCommits) != 0 {
+				t.Fatalf("after the click: row edit on %d (%v), row commits %v", r, ok, log.rowCommits)
+			}
+			tableKey(tree, input.KeyDown, 0)
+			if !slices.Equal(log.rowCommits, []int{1}) {
+				t.Errorf("leaving the row: row commits %v", log.rowCommits)
+			}
+		})
+	}
+}
+
+func TestDataTable_ClickInADialogTakesTheKeyboard(t *testing.T) {
+	ctrl := &TableController{}
+	var log rowEditLog
+	tree := rowEditTableIn(t, ctrl, &log, inDialog)
+	var now uint32
+	clickAt(tree, cellAt(2, xTitle), 0, &now)
+	settle(tree)
+	tableKey(tree, input.KeyDown, 0)
+	if row, _ := ctrl.FocusedCell(); row != 3 {
+		t.Errorf("Down after the click: focus on row %d", row)
+	}
+}
+
+func TestDataTable_RefusedClickKeepsTheEditorsKeyboard(t *testing.T) {
+	ctrl := &TableController{}
+	var log rowEditLog
+	tree := rowEditTable(t, ctrl, &log)
+	var now uint32
+	clickAt(tree, cellAt(1, xTitle), 0, &now)
+	tableKey(tree, input.KeyF2, 0)
+	tree.DispatchText("!")
+	settle(tree)
+	log.refuseCell = true
+	clickAt(tree, cellAt(3, xTitle), 0, &now)
+	settle(tree)
+	if editorOf(tree) == nil || editingRow(ctrl) != 1 || len(log.cancels) != 0 {
+		t.Fatalf("after the refused click: editor %v, row edit on %d, cancels %v", editorOf(tree), editingRow(ctrl), log.cancels)
+	}
+}
+
+func TestDataTable_PressTakesTheKeyboardToTheCell(t *testing.T) {
+	tree := tableTree(t, Table[track]{Rows: tracks(2), Columns: trackColumns()})
+	var now uint32
+	clickAt(tree, cellAt(0, xTitle), 0, &now)
+	settle(tree)
+	// Below the rows, the press changes nothing in the table.
+	clickAt(tree, cellAt(5, xTitle), 0, &now)
+	settle(tree)
+	if _, ok := tree.Focused().(*renderTableCell); !ok {
+		t.Fatalf("after a press below the rows the keyboard is on %T", tree.Focused())
+	}
+	// The table is one stop of Tab: Shift+Tab leaves the cell for none of
+	// the table's own objects.
+	tableKey(tree, input.KeyTab, input.ModShift)
+	if _, ok := tree.Focused().(*renderTable); ok {
+		t.Errorf("Shift+Tab after the press stopped on the table")
+	}
+}
+
+func TestDataTable_TabBeforeTheFrameOfAPressPassesTheTable(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		button input.Button
+		mods   input.Modifiers
+		// past says the key goes past the table, to the Focus after it.
+		past bool
+	}{
+		{"Tab after a press the table took", input.ButtonPrimary, 0, true},
+		{"Shift+Tab after a press the table took", input.ButtonPrimary, input.ModShift, true},
+		// The table did not take the keyboard for the press it passed on, so
+		// it is no stop of Tab.
+		{"Tab after a secondary press the table passed on", input.ButtonSecondary, 0, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tree := tableTree(t, basic.Column{Children: []core.Widget{
+				basic.Expanded{Child: Table[track]{Rows: tracks(10), Columns: trackColumns()}},
+				basic.SizedBox{Width: 20, Height: 20, Child: interact.Focus{Enabled: true, Child: basic.SizedBox{Width: 20, Height: 20}}},
+			}})
+			var now uint32
+			clickAt(tree, cellAt(1, xTitle), 0, &now)
+			settle(tree)
+			// The Tab comes before the frame after the press, as input queued
+			// while the window is busy does.
+			now += 1000
+			pos := cellAt(4, xArtist)
+			tree.DispatchPointer(core.PointerEvent{Kind: core.PointerDown, Pos: pos, Button: c.button, Time: now})
+			tree.DispatchPointer(core.PointerEvent{Kind: core.PointerUp, Pos: pos, Button: c.button, Time: now})
+			tree.DispatchKey(core.KeyEvent{Key: input.KeyTab, Modifiers: c.mods})
+			if _, ok := tree.Focused().(*renderTable); ok {
+				t.Fatalf("the keyboard stopped on the table")
+			}
+			if _, ok := tree.Focused().(*layout.RenderFocus); c.past && !ok {
+				t.Errorf("the keyboard on %T, not on the Focus after the table", tree.Focused())
+			}
+		})
+	}
+}
+
+// withField puts the table in a dialog above a field of its own, Outside, at
+// out, whose text goes to typed when typed is not nil: a press there gives
+// the field the keyboard.
+func withField(typed *string) func(core.Widget) core.Widget {
+	return func(w core.Widget) core.Widget {
+		return inDialog(basic.Column{Children: []core.Widget{
+			basic.Expanded{Child: w},
+			basic.SizedBox{Height: 2 * tableRowHeight, Child: field.Input{Label: "Outside", OnChange: func(s string) {
+				if typed != nil {
+					*typed = s
+				}
+			}}},
+		}})
+	}
+}
+
+// out is a point of the field of withField.
+var out = geom.Offset{X: 50, Y: tableTestHeight - tableRowHeight}
+
+// fieldText is the text of the text field labeled label, and whether there
+// is one.
+func fieldText(tree *core.Tree, label string) (string, bool) {
+	var got *semantics.Node
+	tree.Semantics().Walk(func(n *semantics.Node) bool {
+		if n.Role == semantics.RoleTextField && n.Label == label {
+			got = n
+		}
+		return got == nil
+	})
+	if got == nil {
+		return "", false
+	}
+	return got.Value, true
+}
+
+// typedText is the text of the editor of a Title cell that is open, or ""
+// with none.
+func typedText(tree *core.Tree) string {
+	s, _ := fieldText(tree, "Title")
+	return s
+}
+
+func TestDataTable_RefusedCellKeepsItsTextOnAClick(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		at   geom.Offset
+	}{
+		{"another row", cellAt(3, xTitle)},
+		{"another cell of the row", cellAt(1, xPlays)},
+		{"a box of another row", cellAt(3, xBox)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctrl := &TableController{}
+			var log rowEditLog
+			tree := rowEditTableIn(t, ctrl, &log, withField(nil))
+			var now uint32
+			clickAt(tree, cellAt(1, xTitle), 0, &now)
+			settle(tree)
+			tableKey(tree, input.KeyF2, 0)
+			tree.DispatchText("!")
+			settle(tree)
+			log.refuseCell = true
+			clickAt(tree, c.at, 0, &now)
+			settle(tree)
+			if got := typedText(tree); got != "Track 1!" || editingRow(ctrl) != 1 || len(log.cancels) != 0 || len(log.rowCommits) != 0 {
+				t.Fatalf("after the refused click: editor %q, row edit on %d, cancels %v, row commits %v", got, editingRow(ctrl), log.cancels, log.rowCommits)
+			}
+			// The click asked OnCommit once; the keyboard passing through the
+			// dialog did not ask again.
+			if len(log.edits) != 1 {
+				t.Errorf("after the refused click: OnCommit asked %v", log.edits)
+			}
+			if row, col := ctrl.FocusedCell(); row != 1 || col != 0 || !ctrl.IsSelected(1) || ctrl.IsSelected(3) {
+				t.Errorf("after the refused click: focus on %d, %d, selected %v", row, col, ctrl.Selection())
+			}
+			// The editor has the keyboard: typing adds to its text.
+			tree.DispatchText("?")
+			settle(tree)
+			if got := typedText(tree); got != "Track 1!?" {
+				t.Errorf("typed after the refused click: editor %q, the keyboard on %T", got, tree.Focused())
+			}
+		})
+	}
+}
+
+func TestDataTable_RefusedCellIsKeptAsTheKeyboardLeaves(t *testing.T) {
+	var outside string
+	for _, c := range []struct {
+		name string
+		wrap func(core.Widget) core.Widget
+		at   geom.Offset
+	}{
+		{"in a dialog", withField(&outside), out},
+		{"alone", func(w core.Widget) core.Widget { return w }, below},
+	} {
+		open := func(t *testing.T) (*core.Tree, *TableController, *rowEditLog) {
+			ctrl := &TableController{}
+			log := &rowEditLog{}
+			outside = ""
+			tree := rowEditTableIn(t, ctrl, log, c.wrap)
+			var now uint32
+			clickAt(tree, cellAt(2, xTitle), 0, &now)
+			settle(tree)
+			tableKey(tree, input.KeyF2, 0)
+			tree.DispatchText("!")
+			settle(tree)
+			log.refuseCell = true
+			clickAt(tree, c.at, 0, &now)
+			settle(tree)
+			if got := typedText(tree); got != "Track 2!" || editingRow(ctrl) != 2 || len(log.cancels) != 0 || log.oldCancels != 0 || len(log.rowCommits) != 0 {
+				t.Fatalf("the keyboard left: editor %q, row edit on %d, cancels %v, row commits %v", got, editingRow(ctrl), log.cancels, log.rowCommits)
+			}
+			if len(log.edits) != 1 {
+				t.Fatalf("the keyboard left: OnCommit asked %v", log.edits)
+			}
+			if c.at == out {
+				// The field outside took the keyboard.
+				tree.DispatchText("abc")
+				settle(tree)
+				if outside != "abc" || typedText(tree) != "Track 2!" {
+					t.Fatalf("typed after the keyboard left: field %q, editor %q", outside, typedText(tree))
+				}
+			}
+			return tree, ctrl, log
+		}
+		// takesTheText checks that the editor opened anew on the cell with the
+		// text and the keyboard.
+		takesTheText := func(t *testing.T, tree *core.Tree, ctrl *TableController, log *rowEditLog) {
+			t.Helper()
+			settle(tree)
+			if got := typedText(tree); got != "Track 2!" || editingRow(ctrl) != 2 || len(log.rowCommits) != 0 {
+				t.Fatalf("editor %q, row edit on %d, row commits %v", got, editingRow(ctrl), log.rowCommits)
+			}
+			if row, col := ctrl.FocusedCell(); row != 2 || col != 0 {
+				t.Errorf("focus on %d, %d", row, col)
+			}
+			tree.DispatchText("?")
+			settle(tree)
+			if got := typedText(tree); got != "Track 2!?" {
+				t.Fatalf("typed: editor %q, the keyboard on %T", got, tree.Focused())
+			}
+		}
+		t.Run(c.name+", EditCell on another row", func(t *testing.T) {
+			tree, ctrl, log := open(t)
+			ctrl.EditCell(5, 0)
+			takesTheText(t, tree, ctrl, log)
+		})
+		t.Run(c.name+", EditCell on the row", func(t *testing.T) {
+			tree, ctrl, log := open(t)
+			ctrl.EditCell(2, 2)
+			takesTheText(t, tree, ctrl, log)
+		})
+		t.Run(c.name+", CommitRow", func(t *testing.T) {
+			tree, ctrl, log := open(t)
+			if ctrl.CommitRow() {
+				t.Fatalf("CommitRow with a refused cell reported the row closed")
+			}
+			takesTheText(t, tree, ctrl, log)
+			// Escape cancels the cell, then the row.
+			tableKey(tree, input.KeyEscape, 0)
+			tableKey(tree, input.KeyEscape, 0)
+			if !slices.Equal(log.cancels, []TableCancel{{Row: 2, Column: 0, Reason: TableCancelEscape}}) || !slices.Equal(log.rowCancel, []int{2}) {
+				t.Errorf("Escape twice: cancels %v, row cancels %v", log.cancels, log.rowCancel)
+			}
+		})
+		t.Run(c.name+", CancelRow", func(t *testing.T) {
+			tree, ctrl, log := open(t)
+			ctrl.CancelRow()
+			settle(tree)
+			if !slices.Equal(log.cancels, []TableCancel{{Row: 2, Column: 0, Reason: TableCancelRow}}) || !slices.Equal(log.rowCancel, []int{2}) {
+				t.Errorf("CancelRow: cancels %v, row cancels %v", log.cancels, log.rowCancel)
+			}
+			if _, open := fieldText(tree, "Title"); open || editingRow(ctrl) != -1 {
+				t.Errorf("CancelRow: editor open %v, row edit on %d", open, editingRow(ctrl))
+			}
+		})
+	}
+}
+
+func TestDataTable_RefusedCellLeavesAFilterTheKeyboard(t *testing.T) {
+	ctrl := &TableController{}
+	var log rowEditLog
+	tree := rowEditTable(t, ctrl, &log)
+	var now uint32
+	clickAt(tree, cellAt(2, xTitle), 0, &now)
+	settle(tree)
+	tableKey(tree, input.KeyF2, 0)
+	tree.DispatchText("!")
+	settle(tree)
+	log.refuseCell = true
+	away(tree, &now)
+	settle(tree)
+	// The filter of Artist opens and takes the keyboard. Its text asks to
+	// end the row edit, which the refused cell holds back; the editor does
+	// not take the keyboard from the filter.
+	tree.PerformSemanticsAction(nodeOf(tree, semantics.RoleButton, "Filter"), semantics.ActionTap, core.SemanticsArg{})
+	settle(tree)
+	tree.DispatchText("7")
+	settle(tree)
+	tree.DispatchText("8")
+	settle(tree)
+	if got, _ := fieldText(tree, "Filter"); got != "78" || typedText(tree) != "Track 2!" || len(log.filters) != 0 || editingRow(ctrl) != 2 {
+		t.Errorf("filter %q, editor %q, filters %v, row edit on %d", got, typedText(tree), log.filters, editingRow(ctrl))
+	}
+}
+
+func TestDataTable_RefusedCellGoesWithItsKeyedRow(t *testing.T) {
+	ctrl := &TableController{}
+	var log rowEditLog
+	rows := tracks(10)
+	var state *wtest.SwapState
+	tree := tableTree(t, withField(nil)(wtest.Swap{State: &state, Build: func() core.Widget {
+		return Table[track]{Rows: rows, Columns: trackColumns(), Controller: ctrl,
+			RowKey:       func(r track) core.Key { return r.title },
+			OnCommit:     func(e TableEdit) bool { log.edits = append(log.edits, e); return !log.refuseCell },
+			OnCancelEdit: func(e TableCancel) { log.cancels = append(log.cancels, e) },
+			OnRowCommit:  func(row int) bool { log.rowCommits = append(log.rowCommits, row); return true },
+			OnRowCancel:  func(row int) { log.rowCancel = append(log.rowCancel, row) },
+		}
+	}}))
+	var now uint32
+	clickAt(tree, cellAt(2, xTitle), 0, &now)
+	settle(tree)
+	tableKey(tree, input.KeyF2, 0)
+	tree.DispatchText("!")
+	settle(tree)
+	log.refuseCell = true
+	clickAt(tree, out, 0, &now)
+	settle(tree)
+	if typedText(tree) != "Track 2!" || editingRow(ctrl) != 2 {
+		t.Fatalf("the keyboard left: editor %q, row edit on %d", typedText(tree), editingRow(ctrl))
+	}
+	// The app takes the row away without CancelRow: the row edit and the
+	// edit of its cell close without a callback.
+	rows = slices.Delete(slices.Clone(rows), 2, 3)
+	state.SetState(func() {})
+	settle(tree)
+	if _, open := fieldText(tree, "Title"); open || editingRow(ctrl) != -1 || len(log.cancels) != 0 || len(log.rowCancel) != 0 {
+		t.Fatalf("the row gone: editor open %v, row edit on %d, cancels %v, row cancels %v", open, editingRow(ctrl), log.cancels, log.rowCancel)
+	}
+	if !ctrl.CommitRow() {
+		t.Errorf("CommitRow with no row edit reported false")
+	}
+	// No commit later writes the text to the row now at its index.
+	log.refuseCell = false
+	clickAt(tree, cellAt(6, xTitle), 0, &now)
+	settle(tree)
+	if len(log.edits) != 1 || len(log.rowCommits) != 0 {
+		t.Errorf("edits %v, row commits %v", log.edits, log.rowCommits)
+	}
+}
+
+func TestDataTable_RefusedClickWithoutRowEditKeepsTheEditor(t *testing.T) {
+	var cancels []TableCancel
+	var edits int
+	tree := tableTree(t, Table[track]{Rows: tracks(10), Columns: trackColumns(),
+		OnCommit:     func(TableEdit) bool { edits++; return false },
+		OnCancelEdit: func(e TableCancel) { cancels = append(cancels, e) },
+	})
+	var now uint32
+	clickAt(tree, cellAt(1, xTitle), 0, &now)
+	tableKey(tree, input.KeyF2, 0)
+	tree.DispatchText("!")
+	settle(tree)
+	clickAt(tree, cellAt(3, xTitle), 0, &now)
+	settle(tree)
+	tree.DispatchText("?")
+	settle(tree)
+	if got := typedText(tree); got != "Track 1!?" || len(cancels) != 0 || edits != 1 {
+		t.Errorf("after the refused click: editor %q, cancels %v, OnCommit asked %d", got, cancels, edits)
+	}
+}
+
+func TestDataTable_RefusedCellHoldsAPressOnAWidget(t *testing.T) {
+	setup := func(t *testing.T, refuse, rows bool) (*core.Tree, *TableController, *[]int, *[]int, *uint32) {
+		var pressed, commits []int
+		refusing := false
+		ctrl := &TableController{}
+		tb := Table[station]{Rows: stations(30, nil), Columns: stationColumns(&pressed), Controller: ctrl,
+			OnCommit: func(TableEdit) bool { return !refusing }}
+		if rows {
+			tb.OnRowCommit = func(row int) bool { commits = append(commits, row); return true }
+		}
+		tree := tableTree(t, tb)
+		var now uint32
+		clickAt(tree, rowPos(1), 0, &now)
+		settle(tree)
+		tableKey(tree, input.KeyF2, 0)
+		tree.DispatchText("!")
+		settle(tree)
+		refusing = refuse
+		// The button of row 4 is pressed and released, and Enter comes
+		// before the next frame.
+		at := wtest.Center(wtest.ByLabel(t, tree.Semantics(), "Open 4").Rect)
+		now += 1000
+		tree.DispatchPointer(core.PointerEvent{Kind: core.PointerDown, Pos: at, Time: now})
+		tree.DispatchPointer(core.PointerEvent{Kind: core.PointerUp, Pos: at, Time: now})
+		return tree, ctrl, &pressed, &commits, &now
+	}
+	t.Run("refused", func(t *testing.T) {
+		tree, ctrl, pressed, commits, _ := setup(t, true, true)
+		tree.DispatchKey(core.KeyEvent{Key: input.KeyEnter})
+		settle(tree)
+		name, _ := fieldText(tree, "Name")
+		if len(*pressed) != 0 || name != "Station 1!" || editingRow(ctrl) != 1 || len(*commits) != 0 {
+			t.Fatalf("button pressed %v, editor %q, row edit on %d, row commits %v", *pressed, name, editingRow(ctrl), *commits)
+		}
+		if row, col := ctrl.FocusedCell(); row != 1 || col != 0 {
+			t.Errorf("focus on %d, %d", row, col)
+		}
+		tree.DispatchText("?")
+		settle(tree)
+		if name, _ := fieldText(tree, "Name"); name != "Station 1!?" {
+			t.Errorf("typed: editor %q, the keyboard on %T", name, tree.Focused())
+		}
+		// The cell held the keyboard for that press only: once the edit
+		// ends, Tab passes it as before.
+		tableKey(tree, input.KeyEscape, 0)
+		settle(tree)
+		for i := range 5 {
+			tree.DispatchKey(core.KeyEvent{Key: input.KeyTab})
+			settle(tree)
+			if cell, ok := tree.Focused().(*renderTableCell); ok {
+				t.Fatalf("Tab %d after the edit: the keyboard on the cell of row %d, column %d", i+1, cell.dataRow(), cell.col)
+			}
+		}
+	})
+	t.Run("accepted", func(t *testing.T) {
+		tree, ctrl, pressed, commits, _ := setup(t, false, true)
+		settle(tree)
+		if _, open := fieldText(tree, "Name"); open || !slices.Equal(*pressed, []int{4}) || !slices.Equal(*commits, []int{1}) || editingRow(ctrl) != -1 {
+			t.Errorf("editor open %v, button pressed %v, row commits %v, row edit on %d", open, *pressed, *commits, editingRow(ctrl))
+		}
+	})
+	t.Run("refused without row callbacks", func(t *testing.T) {
+		// The button takes the press, and the keyboard, as before.
+		tree, _, pressed, _, _ := setup(t, true, false)
+		settle(tree)
+		if _, open := fieldText(tree, "Name"); open || !slices.Equal(*pressed, []int{4}) {
+			t.Errorf("editor open %v, button pressed %v", open, *pressed)
+		}
+	})
 }
 
 func TestDataTable_RowEditStaysOpenInsideTheRow(t *testing.T) {
@@ -406,21 +933,24 @@ func TestDataTable_CancelReasons(t *testing.T) {
 			t.Errorf("cancels %v", cancels)
 		}
 	})
-	t.Run("a dropped edit keeps the row edit", func(t *testing.T) {
-		ctrl := &TableController{}
-		var log rowEditLog
-		tree := rowEditTable(t, ctrl, &log)
+	t.Run("without a row edit, a refused click in a dialog", func(t *testing.T) {
+		var cancels []TableCancel
+		tree := tableTree(t, inDialog(Table[track]{Rows: tracks(10), Columns: trackColumns(),
+			OnCommit:     func(TableEdit) bool { return false },
+			OnCancelEdit: func(e TableCancel) { cancels = append(cancels, e) },
+		}))
 		var now uint32
-		clickAt(tree, cellAt(2, xTitle), 0, &now)
+		clickAt(tree, cellAt(1, xPlays), 0, &now)
+		settle(tree)
 		tableKey(tree, input.KeyF2, 0)
-		tree.DispatchText("!")
-		log.refuseCell = true
-		away(tree, &now)
-		if !slices.Equal(log.cancels, []TableCancel{{Row: 2, Column: 0, Reason: TableCancelDropped}}) || log.oldCancels != 1 {
-			t.Errorf("cancels %v, OnCancel %d", log.cancels, log.oldCancels)
-		}
-		if editorOf(tree) != nil || editingRow(ctrl) != 2 || len(log.rowCommits) != 0 {
-			t.Errorf("editing row %d, row commits %v", editingRow(ctrl), log.rowCommits)
+		tree.DispatchText("x")
+		settle(tree)
+		// The dialog takes the press that the table refused, and the
+		// keyboard leaves the editor.
+		clickAt(tree, cellAt(3, xPlays), 0, &now)
+		settle(tree)
+		if !slices.Equal(cancels, []TableCancel{{Row: 1, Column: 2, Reason: TableCancelDropped}}) || editorOf(tree) != nil {
+			t.Errorf("cancels %v, editor %v", cancels, editorOf(tree))
 		}
 	})
 }

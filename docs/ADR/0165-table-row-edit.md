@@ -33,7 +33,27 @@ WPF の `DataGrid` の 2 段の編集に従う。
 
 - 行の編集は、行のセルのエディターが開いたとき（ダブルクリック、Enter、F2、入力、Tab、`EditCell`）と、行の `CellCheck` のセルのチェックが切り替わったとき（クリック、Space、スクリーンリーダーのタップ）に、その行で開く。開いている間、行の中の移動（Tab と Shift+Tab、行のほかのセルのクリックやダブルクリック、行のチェック）は今まで通りセルを確定し、または開き、行の編集は開いたままにする。
 - 行を離れると終わる。フォーカスのセルか選択が別の行に動くとき（クリック、副ボタンのクリック、矢印と Home、End、Page Up、Page Down、見出しへの移動、行の最後の編集できるセルからの Tab、Ctrl+A、別の行まで広がる Shift+Space、別の行のウィジェットのセルにキーボードが入ったとき、`TableController.EditCell` と `Select`）と、キーボードが表を出たとき。終えるときはまず開いているセルを確定し（`OnCommit` が拒めば何も動かない。今まで通り）、次に `OnRowCommit(row)` を呼ぶ。true で行の編集は閉じる。false なら行の編集は開いたままで、表の中の移動は拒む（フォーカスのセルと選択は行に残る）。Tab で次の行に移るときは、閉じたエディターのセルにキーボードを戻す。
-- キーボードが表を出たときに `OnRowCommit` が拒むと、行の編集は開いたままで、表はキーボードを取り戻さない。行の編集があるとき、キーボードが表を出た際に `OnCommit` が拒んだセルは、今まで通りその文字を捨て、行の編集は開いたままにする（`OnRowCommit` は呼ばない）。
+- キーボードが表を出たときに `OnRowCommit` が拒むと、行の編集は開いたままで、表はキーボードを取り戻さない。
+
+### 拒まれたセル
+
+行の編集があるとき、`OnCommit` が拒んだセルの文字は捨てない。WPF の `CellEditEnding` で `Cancel` にしたセルが編集のまま残るのと同じである。
+
+- 表の中の移動（別の行や行のほかのセルのクリック、別の行のチェック、`EditCell`、`Select`、`CommitRow`）でセルの確定が拒まれると、拒まれた行の確定と同じく何も動かない。フォーカスのセルと選択は残り、エディターは同じセルに打った文字のまま開き直して、キーボードを取り戻す。ダイアログの `Focus` のように、拒まれた押下でキーボードが表の外に移っていても取り戻す。開き直したエディターはカーソルを文字の終わりに置く。
+- 別の行のウィジェットのセル（ボタンなど）の押下も同じである。エディターが開いている間、ウィジェットのセルは当たり判定で自分の子より先に来て、押下を先に受ける。セルの確定が拒まれると押下を受け取ってウィジェットに渡さず（ボタンは動かない）、次のレイアウトまでそのセルがキーボードを預かり、エディターは文字のまま開き直してキーボードを取り戻す。確定が受け入れられれば押下はウィジェットに今まで通り届く。行の編集の無い表では、ウィジェットのセルは今まで通り押下をウィジェットに渡す。
+- キーボードが表を出るとき（表の外のボタンなど）にセルの確定が拒まれると、文字は行の保留中のセルの編集としてエディターに残り、行の編集は開いたままにする。表はキーボードを取り戻さない。キーボードが表の外にある間に行を終えようとする処理（絞り込みのポップアップへの入力など）が拒まれても、キーボードはそこに残る。`CommitRow` はまずそのセルの確定をやり直し、拒まれれば false を返して、エディターを文字のまま開き直し、キーボードを渡す。`CancelRow` は文字を捨て、`OnCancelEdit` の理由は `TableCancelRow` である。
+- Escape は今まで通り、まずセルを、次に行を取り消す。
+- エディターはどれも開いた順の番号を持ち、キーボードが出たことは、今開いているエディターについてだけ聞く。開き直す前のエディターから出たことで、`OnCommit` をもう一度呼ばない。
+- 行の編集の無い表は今まで通りで、キーボードがエディターを出たときに拒まれた文字は捨てる（`TableCancelDropped`）。
+
+### 押下とキーボード
+
+表は、フォーカスのセルが見えている間は `CanFocus` が偽で、Tab の 1 つの止まりはそのセルである（ADR 0100）。押下では次の通りにする。
+
+- 表が受け取った押下では、次のレイアウトまで表の `CanFocus` を真にし、フォーカスのセルの `CanFocus` を偽にする。`focusOnPress`（ADR 0142）は外側の `Focus`（ダイアログの `Focus` など）より先に表を見つけ、キーボードを表に渡す。セルが取れないので、その間も Tab の止まりは表だけである。レイアウトが表からフォーカスのセルにキーボードを移す。フォーカスを取れなくなった物からフォーカスを外す Build の始めの処理（`dropHiddenFocus`）は、そのレイアウトより前に走るので、押下を離したときではなくレイアウトで元に戻す。
+- 表が受け取らずに先に渡した押下（`OnContextMenu` の無い表での行の副ボタンの押下）では、どちらも変えない。
+- エディターが開いている間は表もセルもフォーカスを取らない。拒まれた押下ではエディターがキーボードを持ち続けるか、上の「拒まれたセル」の通りに取り戻す。
+- `core` の `focusOnPress` は変えない。
 - セルのエディターが開いているときの Escape はセルを取り消す（今まで通り）。エディターが無く行の編集が開いているときの Escape は `OnRowCancel(row)` を呼び、行の編集を閉じる。セルの確定でアプリが行に入れた値を戻すのは、アプリの仕事である。
 - `OnRowCommit` が無く `OnRowCancel` だけあるときは、どの行の確定も受け入れる。
 - 拒まれた移動は副ボタンのクリックでも同じである。選択されていない別の行の副ボタンのクリックで、セルの確定か `OnRowCommit` が拒むと、その行の `OnContextMenu` も呼ばない。
@@ -42,7 +62,7 @@ WPF の `DataGrid` の 2 段の編集に従う。
 
 - `RowKey` のある表では、行の編集は開いたときの行のキーを持ち、Build のたびにそのキーの行に移る。フォーカスのセルと選択がキーで行を追うのと同じである（ADR 0127）。`OnCommit` の中でアプリが行を並べ替えても、行の編集は編集した行に付いて行き、`OnRowCommit` はその行の添字を受ける。セルのエディターが同じ行に開いていれば、それも一緒に移る。
 - `RowKey` の無い表では、行の編集は添字で行を持つ。
-- 行が無くなると（キーが無くなる、または添字が行の数を超える）、行の編集はコールバック無しで閉じる。
+- 行が無くなると（キーが無くなる、または添字が行の数を超える）、行の編集はコールバック無しで閉じる。その行のセルのエディター（拒まれて保留中の文字も）も一緒にコールバック無しで閉じ、`OnCancelEdit` は呼ばない。文字が別の行に書かれることはない。
 
 ### 並べ替えと絞り込み
 
@@ -57,12 +77,12 @@ WPF の `DataGrid` の 2 段の編集に従う。
 
 ### OnCancel の理由
 
-- `OnCancel func(row, column int)` は型を変えずに残し、理由を持つ `OnCancelEdit func(e TableCancel)` を足した。`TableCancel` は `Row`、`Column`、`Reason`。`Reason` は `TableCancelEscape`（Escape、またはエディターの `Cancel`）、`TableCancelDropped`（キーボードがエディターを出たとき `OnCommit` が拒み、文字を捨てた）、`TableCancelRow`（`CancelRow` がエディターを閉じた）。両方あれば両方を呼ぶ。
+- `OnCancel func(row, column int)` は型を変えずに残し、理由を持つ `OnCancelEdit func(e TableCancel)` を足した。`TableCancel` は `Row`、`Column`、`Reason`。`Reason` は `TableCancelEscape`（Escape、またはエディターの `Cancel`）、`TableCancelDropped`（行の編集の無い表で、キーボードがエディターを出たとき `OnCommit` が拒み、文字を捨てた）、`TableCancelRow`（`CancelRow` がエディターを閉じた）。両方あれば両方を呼ぶ。
 - `OnCancel` の godoc は「Escape で出た」と書いていたが、拒まれて捨てたときにも呼ばれていた。godoc を実際の動きに合わせた。
 
 ### TableController
 
-- `CommitRow() bool`: 行を離れるときと同じく終える。開いているセルを確定し、`OnRowCommit` を呼ぶ。行の編集が残っていなければ true（開いていなかったときも true）。
+- `CommitRow() bool`: 行を離れるときと同じく終える。開いているセルを確定し、`OnRowCommit` を呼ぶ。行の編集が残っていなければ true（開いていなかったときも true）。セルの確定が拒まれると、エディターを開き直してキーボードを渡す（上の「拒まれたセル」）。
 - `CancelRow()`: Escape と同じく取り消す。エディターが開いていれば `TableCancelRow` で閉じ、`OnRowCancel` を呼ぶ。
 - `EditingRow() (row int, ok bool)`: 編集中の行。
 - コントローラーから表へは `editListener` と同じく小さなインターフェース（`rowEditListener`）で知らせる。`GridView` はこれを持たないので、`GridView` のコントローラーでは `CommitRow` は true、`EditingRow` は false を返す。
@@ -87,7 +107,18 @@ WPF の `DataGrid` の 2 段の編集に従う。
   - `TestDataTable_RowCommitsOnLeavingTheRow`: 別の行のクリック、矢印、行の最後のセルからの Tab（次の行と、表の最後の行）、別の行まで広がる Shift+Space、キーボードが表を出る、Ctrl+A、選択された別の行の副ボタンのクリック、`Select`、`EditCell` のそれぞれで、セルを確定してから `OnRowCommit` が 1 度だけ呼ばれる。
   - `TestDataTable_RefusedRowCommitKeepsTheRow`: 拒まれると、クリック、矢印、`Select`、次の行への Tab でもフォーカスのセルと選択は行に残り、キーボードはセルに戻る。キーボードが表を出たときは行の編集が残り、キーボードは戻らない。
   - `TestDataTable_EscapeCancelsTheCellThenTheRow`: 1 度目の Escape はセルを取り消し（`TableCancelEscape`）、2 度目は `OnRowCancel` を呼ぶ。
-  - `TestDataTable_CancelReasons`: 行の編集の無い表で Escape と捨てた編集の理由、行の編集のある表で捨てた編集が行の編集を残すこと。
+  - `TestDataTable_CancelReasons`: 行の編集の無い表で Escape と捨てた編集の理由。ダイアログの中の行の編集の無い表で、拒まれたクリックが編集を捨てること。
+  - `TestDataTable_RefusedCellKeepsItsTextOnAClick`: ダイアログの中で、セルの確定が拒まれたまま別の行、行のほかのセル、別の行のチェックをクリックすると、エディターは打った文字のまま開いていて、フォーカスのセルと選択は動かず、`OnCommit` は 1 度だけ呼ばれ、続けて打った文字がエディターに入る。
+  - `TestDataTable_RefusedCellIsKeptAsTheKeyboardLeaves`: ダイアログの中で表の下の入力欄をクリックしたときと表だけのとき、セルの確定が拒まれたままキーボードが表を出ても、文字はエディターに残り、取り消しは無い。ダイアログの中では打った文字は入力欄に入る。そのあと `CommitRow` は false を返し、`EditCell`（別の行と同じ行）とともにエディターを文字のまま開き直してキーボードを渡す。Escape はセルを、次に行を取り消す。`CancelRow` は `TableCancelRow` で取り消す。
+  - `TestDataTable_RefusedCellLeavesAFilterTheKeyboard`: セルの確定が拒まれたままキーボードが表を出て、絞り込みのポップアップを開いて打つと、行の確定は拒まれたまま、文字はポップアップに入り、エディターはキーボードを取らない。
+  - `TestDataTable_RefusedCellGoesWithItsKeyedRow`: `RowKey` のある表で、拒まれて保留中の文字のある行をアプリが取り除くと、エディターと行の編集はコールバック無しで閉じ、`CommitRow` は true を返し、文字はどの行にも書かれない。
+  - `TestDataTable_RefusedClickWithoutRowEditKeepsTheEditor`: 行の編集の無い表で、拒まれた別の行のクリックの後もエディターはキーボードを持ち、取り消しは無い。
+  - `TestDataTable_RefusedCellHoldsAPressOnAWidget`: 行の編集で、セルの確定が拒まれたまま別の行のボタンを押すと、ボタンは動かず、エディターは文字とキーボードを持ち、編集が終わった後の Tab はそのセルで止まらない。受け入れられると、ボタンが動き行が確定する。行の編集の無い表では、ボタンは今まで通り動く。
+  - `TestDataTable_ClickInTheRowKeepsTheRowEdit`、`TestDataTable_ClickInTheRowKeepsTheRowEditInADialog`: 表だけのときとダイアログの中で、行の文字のセル、編集できるセル、チェックのクリックは行の編集を終えず、下矢印で行を出ると `OnRowCommit` が 1 度呼ばれる。
+  - `TestDataTable_ClickInADialogTakesTheKeyboard`: ダイアログの中でセルをクリックすると、下矢印が表に届く。
+  - `TestDataTable_RefusedClickKeepsTheEditorsKeyboard`: 表だけのとき、拒まれたクリックの後もエディターはキーボードを持ち、取り消しは無い。
+  - `TestDataTable_PressTakesTheKeyboardToTheCell`: 行の下の押下の後、キーボードはセルにあり、Shift+Tab は表で止まらない。
+  - `TestDataTable_TabBeforeTheFrameOfAPressPassesTheTable`: 押下の後、次のフレームより前の Tab と Shift+Tab は表の後の `Focus` に移り、表が先に渡した副ボタンの押下の後の Tab は表で止まらない。
   - `TestDataTable_SortEndsTheRowEdit`: 見出しのクリックはセルを確定し、`OnRowCommit` の後に `OnSort` を呼ぶ。拒まれると `OnSort` は呼ばれず、行の編集は残る。
   - `TestDataTable_FilterEndsTheRowEdit`: フィルターへの入力は `OnRowCommit` の後に `OnFilter` を呼ぶ。拒まれると `OnFilter` は呼ばれず、後で行が確定すると、ポップアップの文字が `OnFilter` に渡る。
   - `TestDataTable_RowEditFollowsItsKey`: `RowKey` のある表で `OnCommit` が並べ替えると、フォーカスのセルと行の編集が編集した行に移り、行を離れると `OnRowCommit` はその行を受ける。キーが無くなると行の編集は閉じる。

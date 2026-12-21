@@ -188,6 +188,7 @@ func (r *renderTable) Layout(cs layout.Constraints) geom.Size {
 		// without a scroll.
 		c.syncHosts()
 	}
+	c.pressed, c.held = false, nil
 	r.syncFocus()
 	return sz
 }
@@ -546,9 +547,15 @@ func (r *renderTable) HandleHover(inside bool) {
 	}
 }
 
-// CanFocus implements core.FocusTarget. The table takes the keyboard only while
-// the cell in focus is out of view, so that it is one stop of Tab.
-func (r *renderTable) CanFocus() bool { return !r.c.editing && r.focusCell() == nil }
+// CanFocus implements core.FocusTarget. The table takes the keyboard while the
+// cell in focus is out of view, so that it is one stop of Tab, and for a press
+// it took, as a focusable grid takes a click on its cells: the press gives it
+// to the table rather than to a Focus around it, such as a dialog's, and the
+// layout moves it on to the cell in focus.
+func (r *renderTable) CanFocus() bool {
+	c := r.c
+	return !c.editing && (c.pressed || r.focusCell() == nil)
+}
 
 // HandleKey implements core.FocusTarget. Keys reach it from the cells and the
 // editor below it too.

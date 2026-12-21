@@ -47,9 +47,11 @@ func (c *tableCore) startEdit(row, j int) {
 			// keyboard it had.
 			c.refocus = true
 			c.changed()
+			c.reopenRefused()
 			return
 		}
 	} else if c.editing && !c.commitEdit(false) {
+		c.reopenRefused()
 		return
 	}
 	h := c.cols[j]
@@ -185,19 +187,36 @@ func (c *tableCore) canceled(reason TableCancelReason) {
 	}
 }
 
-// editorLeft follows the keyboard out of the editor, to elsewhere in the
-// window: the edit is committed, or dropped if OnCommit refuses it. A drop as
-// the keyboard leaves the table keeps the row edit open.
-func (c *tableCore) editorLeft() {
-	if !c.editing {
+// reopenRefused opens anew, with its text, the editor of a row edit whose
+// edit OnCommit refused when the cell in focus was to move: the new editor
+// takes the keyboard back from wherever it went, such as a Focus around the
+// table that took the press.
+func (c *tableCore) reopenRefused() {
+	if !c.rowMode() {
 		return
 	}
-	if !c.commitEdit(false) {
-		c.editing = false
-		c.changed()
-		c.keepRow = c.rowEditing && !c.focusInside()
-		c.canceled(TableCancelDropped)
+	c.editStart = c.editText
+	c.editSeq++
+	c.changed()
+}
+
+// editorLeft follows the keyboard out of the editor opened as seq, to
+// elsewhere in the window: the edit is committed. If OnCommit refuses it, a
+// row edit keeps it, with its text, until CommitRow or the row asks for it
+// again; without one, the edit is dropped. Either keeps the row edit open as
+// the keyboard leaves the table. An editor that has since opened anew has
+// the edit.
+func (c *tableCore) editorLeft(seq int) {
+	if !c.editing || seq != c.editSeq || c.commitEdit(false) {
+		return
 	}
+	c.keepRow = c.rowEditing && !c.focusInside()
+	if c.rowMode() && c.rowEditing {
+		return
+	}
+	c.editing = false
+	c.changed()
+	c.canceled(TableCancelDropped)
 }
 
 // focusInside reports whether the keyboard is on the table or below it.
@@ -232,7 +251,7 @@ func (c *tableCore) openRow(row int) {
 // followRow keeps the row edit on its row as the rows of a build come in: by
 // its key, with RowKey, as the focus follows it, else by its index. The edit
 // of a cell of the row moves with it. A row edit whose row is gone closes
-// without a callback.
+// without a callback, and so does the edit of its cell.
 func (c *tableCore) followRow() {
 	n := c.cfg.rows
 	switch {
@@ -251,6 +270,11 @@ func (c *tableCore) followRow() {
 				return
 			}
 		}
+		// The edit of a cell of the row goes with it, as the editor of a row
+		// past the end does.
+		if c.editing && c.editRow == c.rowEdit {
+			c.editing = false
+		}
 		c.rowEditing = false
 	case c.rowEdit >= n:
 		c.rowEditing = false
@@ -259,12 +283,16 @@ func (c *tableCore) followRow() {
 
 // endRow ends the row edit: it commits the editor that is open, then asks
 // OnRowCommit. It reports whether the row edit is closed, true when none was
-// open. refocus gives the keyboard back to the cell when the editor closes.
+// open. refocus gives the keyboard back to the cell when the editor closes,
+// and to the editor, opened anew, when OnCommit refuses its edit.
 func (c *tableCore) endRow(refocus bool) bool {
 	if !c.rowEditing {
 		return true
 	}
 	if c.editing && !c.commitEdit(refocus) {
+		if refocus {
+			c.reopenRefused()
+		}
 		return false
 	}
 	if c.cfg.onRowCommit != nil && !c.cfg.onRowCommit(c.rowEdit) {
@@ -302,7 +330,11 @@ func (c *tableCore) commitFor(row int) bool {
 	if c.rowEditing && row != c.rowEdit {
 		return c.endRow(true)
 	}
-	return !c.editing || c.commitEdit(true)
+	if !c.editing || c.commitEdit(true) {
+		return true
+	}
+	c.reopenRefused()
+	return false
 }
 
 // cancelRow cancels the row edit: it closes the editor that is open, for
