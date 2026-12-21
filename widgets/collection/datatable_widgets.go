@@ -240,6 +240,10 @@ func (r *renderTableCell) FocusWithinChanged(within bool) {
 	if c.ctrl.row == row && c.ctrl.col == model {
 		return
 	}
+	if !c.leaveRow(row) {
+		// The cell in focus stays on the row of the edit.
+		return
+	}
 	c.ctrl.row, c.ctrl.col = row, model
 	c.changed()
 }

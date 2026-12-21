@@ -63,9 +63,11 @@ func (c *tableCore) toTable(pos geom.Offset) geom.Offset {
 // press goes on to an overlay.ContextMenu around the table.
 func (c *tableCore) secondaryPress(row, j int, e *core.PointerEvent) bool {
 	if !c.ctrl.IsSelected(row) {
-		c.click(row, j, 0, 1)
+		if !c.click(row, j, 0, 1) {
+			return true
+		}
 	} else {
-		if c.editing && !c.commitEdit(true) {
+		if !c.commitFor(row) {
 			return true
 		}
 		c.ctrl.row, c.ctrl.col = row, c.cols[j].model
@@ -164,16 +166,15 @@ func (c *tableCore) press(e *core.PointerEvent) bool {
 }
 
 // click is a press on the cell of row and column j, in the order they show,
-// with the keys mods held, the clicks-th in a row.
-func (c *tableCore) click(row, j int, mods input.Modifiers, clicks int) {
+// with the keys mods held, the clicks-th in a row. It reports false when
+// OnCommit or OnRowCommit refused the move.
+func (c *tableCore) click(row, j int, mods input.Modifiers, clicks int) bool {
 	h := c.cols[j]
-	if c.editing {
-		if row == c.editRow && h.model == c.editCol {
-			return
-		}
-		if !c.commitEdit(true) {
-			return
-		}
+	if c.editing && row == c.editRow && h.model == c.editCol {
+		return true
+	}
+	if !c.commitFor(row) {
+		return false
 	}
 	c.ctrl.row, c.ctrl.col = row, h.model
 	c.choose(row, mods, true)
@@ -188,6 +189,7 @@ func (c *tableCore) click(row, j int, mods input.Modifiers, clicks int) {
 			c.cfg.onActivate(row)
 		}
 	}
+	return true
 }
 
 // tapCell is what a screen reader's tap on a cell does: a plain click.
@@ -348,8 +350,13 @@ func (c *tableCore) dropIndex() int {
 }
 
 // sortBy asks for the next order of the column at j, in the order they show.
+// The row edit ends first, since it names its row by index; if OnCommit or
+// OnRowCommit refuses, the rows keep their order.
 func (c *tableCore) sortBy(j int) bool {
 	if j < 0 || j >= len(c.cols) || !c.cols[j].sortable {
+		return false
+	}
+	if !c.endRow(true) {
 		return false
 	}
 	h := c.cols[j]
@@ -375,6 +382,10 @@ func (c *tableCore) key(e *core.KeyEvent) bool {
 	}
 	if kit.IsContextMenuKey(e) {
 		return c.contextMenuKey()
+	}
+	if e.Key == input.KeyEscape && e.Modifiers == 0 && c.rowEditing {
+		c.cancelRow(TableCancelEscape)
+		return true
 	}
 	ctrl := e.Modifiers&input.ModControl != 0
 	shift := e.Modifiers&input.ModShift != 0
@@ -426,6 +437,10 @@ func (c *tableCore) key(e *core.KeyEvent) bool {
 			mods := input.ModControl
 			if shift {
 				mods = input.ModShift
+				if c.ctrl.anchor != row && !c.leaveRow(-1) {
+					// The range reaches other rows.
+					return true
+				}
 			}
 			c.choose(row, mods, true)
 		}
@@ -433,6 +448,9 @@ func (c *tableCore) key(e *core.KeyEvent) bool {
 	case input.KeyA:
 		if !ctrl || alt || c.cfg.mode != TableSelectMultiple {
 			return false
+		}
+		if !c.leaveRow(-1) {
+			return true
 		}
 		c.ctrl.ranges = c.ctrl.ranges[:0]
 		c.ctrl.add(RowRange{0, c.cfg.rows})
@@ -460,6 +478,9 @@ func (c *tableCore) key(e *core.KeyEvent) bool {
 	}
 	row = min(max(row, -1), last)
 	j = min(max(j, 0), len(c.cols)-1)
+	if !c.leaveRow(row) {
+		return true
+	}
 	moved := row != c.focusRow()
 	c.ctrl.row, c.ctrl.col = row, c.cols[j].model
 	if moved && row >= 0 {
