@@ -72,6 +72,15 @@ type editListener interface {
 	editAsked()
 }
 
+// rowEditListener is a listener that edits rows, which a Table is: see
+// Table.OnRowCommit.
+type rowEditListener interface {
+	leaveRow(row int) bool
+	commitRow() bool
+	cancelRowAsked()
+	editingRow() (int, bool)
+}
+
 func (c *TableController) changed() {
 	if c.view != nil {
 		c.view.controllerChanged()
@@ -117,7 +126,12 @@ func (c *TableController) SelectedRows(fn func(row int) bool) {
 }
 
 // Select selects row alone, and starts the range of the next Shift click there.
+// On a row other than that of the row edit of the table (Table.OnRowCommit)
+// it ends the row edit first, and does nothing if OnRowCommit refuses.
 func (c *TableController) Select(row int) {
+	if v, ok := c.view.(rowEditListener); ok && !v.leaveRow(row) {
+		return
+	}
 	c.ranges = append(c.ranges[:0], RowRange{row, row + 1})
 	c.anchor = row
 	c.dropKeys()
@@ -208,6 +222,36 @@ func (c *TableController) EditCell(row, column int) {
 	if v, ok := c.view.(editListener); ok {
 		v.editAsked()
 	}
+}
+
+// CommitRow ends the row edit of the table (Table.OnRowCommit) as leaving the
+// row does: it commits the editor that is open, then asks OnRowCommit. It
+// reports whether no row edit is left open: false when OnCommit or
+// OnRowCommit refused, true when none was open. A Save button calls it before
+// it saves.
+func (c *TableController) CommitRow() bool {
+	if v, ok := c.view.(rowEditListener); ok {
+		return v.commitRow()
+	}
+	return true
+}
+
+// CancelRow cancels the row edit of the table (Table.OnRowCommit) as Escape
+// does: it closes the editor that is open, whose OnCancel says TableCancelRow,
+// then calls OnRowCancel. It does nothing when no row edit is open.
+func (c *TableController) CancelRow() {
+	if v, ok := c.view.(rowEditListener); ok {
+		v.cancelRowAsked()
+	}
+}
+
+// EditingRow returns the row whose edit is open, an index into the rows, and
+// whether one is.
+func (c *TableController) EditingRow() (row int, ok bool) {
+	if v, is := c.view.(rowEditListener); is {
+		return v.editingRow()
+	}
+	return 0, false
 }
 
 // takeEdit returns the cell that EditCell asked for, once.

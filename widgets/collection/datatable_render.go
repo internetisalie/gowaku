@@ -560,6 +560,14 @@ func (r *renderTable) HandleText(s string) { r.c.typed(s) }
 // HandleComposition implements core.FocusTarget.
 func (r *renderTable) HandleComposition(*input.Composition) {}
 
+// FocusWithinChanged implements core.FocusWithinListener: the keyboard
+// leaving the table ends the row edit.
+func (r *renderTable) FocusWithinChanged(within bool) {
+	if !within {
+		r.c.tableLeft()
+	}
+}
+
 // FocusChanged implements core.FocusTarget.
 func (r *renderTable) FocusChanged(bool) { r.MarkNeedsPaint() }
 

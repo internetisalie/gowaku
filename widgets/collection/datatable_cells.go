@@ -365,12 +365,13 @@ func (c *tableCore) toggleCheck(row, j int) bool {
 	if h.kind != CellCheck || h.onCheck == nil {
 		return false
 	}
-	if c.editing && !c.commitEdit(true) {
+	if !c.commitFor(row) {
 		return false
 	}
 	c.ctrl.row, c.ctrl.col = row, h.model
 	c.reveal(row, j)
 	c.focusNow()
+	c.openRow(row)
 	c.changed()
 	h.onCheck(row, !c.src.cellData(row, h.model).checked)
 	return true

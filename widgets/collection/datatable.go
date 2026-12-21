@@ -98,6 +98,43 @@ type TableEditor struct {
 	Cancel      func()
 }
 
+// TableCancelReason says why the editor of a cell of a Table closed without
+// its edit.
+//
+// It is TableCancelEscape (the zero value), TableCancelDropped or
+// TableCancelRow.
+type TableCancelReason uint8
+
+// The reasons.
+const (
+	// TableCancelEscape is Escape in the editor, or the editor's own Cancel.
+	TableCancelEscape TableCancelReason = iota
+	// TableCancelDropped is an edit that OnCommit refused when the keyboard
+	// left the editor for elsewhere in the window: the table drops its text.
+	TableCancelDropped
+	// TableCancelRow is TableController.CancelRow while the editor was open.
+	TableCancelRow
+)
+
+// String returns the name of the reason.
+func (r TableCancelReason) String() string {
+	switch r {
+	case TableCancelDropped:
+		return "dropped"
+	case TableCancelRow:
+		return "row"
+	}
+	return "escape"
+}
+
+// TableCancel is an edit of a cell of a Table that closed without a commit:
+// Row is an index into Table.Rows, Column one into Table.Columns, and Reason
+// why it closed.
+type TableCancel struct {
+	Row, Column int
+	Reason      TableCancelReason
+}
+
 // TableSelectMode says how many rows of a Table the user can select.
 //
 // It is TableSelectMultiple (the zero value), TableSelectSingle or
@@ -276,7 +313,8 @@ type TableColumn[T any] struct {
 // and Alt+Down opens the filter. Enter or F2 edits an Editable cell, Enter
 // commits, Escape cancels, and Tab commits and edits the next editable cell.
 // Enter on a cell that is not editable calls OnActivate, as does a double
-// click.
+// click. With OnRowCommit or OnRowCancel the edits of the cells of a row are
+// one edit of the row, which a second Escape cancels.
 //
 // A widget in a CellWidget cell gets the pointer before the table: a press
 // that it takes, as on a button, neither selects the row nor activates it, and
@@ -339,8 +377,35 @@ type Table[T any] struct {
 	// OnCommit receives an edit. It returns false to refuse it, which keeps
 	// the editor open; true closes it. Without OnCommit no cell is editable.
 	OnCommit func(e TableEdit) bool
-	// OnCancel reports that the user left the editor of a cell with Escape.
-	OnCancel func(row, column int)
+	// OnCancel reports that the editor of a cell closed without its edit:
+	// Escape, an edit OnCommit refused when the keyboard left the editor, or
+	// TableController.CancelRow. OnCancelEdit reports the same with the
+	// reason; a table calls both when both are set.
+	OnCancel     func(row, column int)
+	OnCancelEdit func(e TableCancel)
+	// OnRowCommit and OnRowCancel, when either is set, turn on the edit of a
+	// row, as the two-level edit of a WPF DataGrid: see
+	// docs/ADR/0165-table-row-edit.md. Without both, each cell commits alone.
+	//
+	// A row edit opens on a row when the editor of one of its cells opens or
+	// the box of one of its CellCheck cells is ticked or cleared. Moves inside
+	// the row (Tab, a click on another of its cells, a box) keep it open. It
+	// ends when the cell in focus or the selection goes to another row (the
+	// pointer, the arrows, Tab past the last editable cell of the row,
+	// Ctrl+A, TableController.EditCell or Select on another row) and when the
+	// keyboard leaves the table: the table commits the editor that is open,
+	// then calls OnRowCommit with the index of the row. False keeps the row
+	// edit open and refuses the move inside the table, so that the cell in
+	// focus and the selection stay on the row; when the keyboard left the
+	// table, the row edit stays open and the table does not take the keyboard
+	// back. A refused edit of a cell keeps everything where it is, as without
+	// a row edit; when the keyboard leaves the table its text is dropped and
+	// the row edit stays open. Nil OnRowCommit accepts every row.
+	//
+	// Escape with no editor open cancels the row edit: OnRowCancel runs and
+	// the edit closes. The caller undoes what the commits of its cells did.
+	OnRowCommit func(row int) bool
+	OnRowCancel func(row int)
 	// OnActivate runs on a double click or Enter on a row that is not edited.
 	OnActivate func(row int)
 	// OnContextMenu asks for the context menu of row, an index of Rows, after
@@ -496,6 +561,7 @@ func (s *dataTableState[T]) Build(ctx core.BuildContext) core.Widget {
 	return s.build(ctx, shaper, tableConfig{
 		rows: s.count, label: w.Label, rowHeight: w.RowHeight, frozen: w.Frozen, mode: w.Select, sort: w.Sort, key: key,
 		remeasure: remeasure, onSort: w.OnSort, onFilter: w.OnFilter, onCommit: w.OnCommit, onCancel: w.OnCancel,
+		onCancelEdit: w.OnCancelEdit, onRowCommit: w.OnRowCommit, onRowCancel: w.OnRowCancel,
 		onActivate: w.OnActivate, onSelection: w.OnSelectionChange, onColumns: w.OnColumnsChange,
 		onContextMenu: w.OnContextMenu,
 	})

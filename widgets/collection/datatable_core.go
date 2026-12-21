@@ -51,6 +51,9 @@ type tableConfig struct {
 	onFilter      func(int, TableFilter)
 	onCommit      func(TableEdit) bool
 	onCancel      func(row, column int)
+	onCancelEdit  func(TableCancel)
+	onRowCommit   func(row int) bool
+	onRowCancel   func(row int)
 	onActivate    func(row int)
 	onSelection   func()
 	onColumns     func()
@@ -150,6 +153,15 @@ type tableCore struct {
 	editRow, editCol    int
 	editText, editStart string
 	editSeq             int
+	// rowEditing is true while the edit of row rowEdit is open, which
+	// Table.OnRowCommit or OnRowCancel turn on. While both are open, editRow
+	// is rowEdit. keepRow says the editor just dropped a refused edit as the
+	// keyboard left the table, which keeps the row edit open.
+	rowEditing bool
+	rowEdit    int
+	keepRow    bool
+	// leftPosted says leftSettled waits for the next frame.
+	leftPosted bool
 	// post runs a function at the start of the next frame; posted says it
 	// holds the editor that EditCell asked for, request postedSeq of the
 	// controller.
@@ -311,6 +323,9 @@ func (c *tableCore) build(ctx core.BuildContext, shaper *text.Shaper, cfg tableC
 	c.keepDrag()
 	if c.editing && (c.editRow >= cfg.rows || c.displayOf(c.editCol) < 0) {
 		c.editing = false
+	}
+	if c.rowEditing && (!c.rowMode() || c.rowEdit >= cfg.rows) {
+		c.rowEditing = false
 	}
 
 	header := tableHeaderWidget{c: c, cells: make([]core.Widget, 0, 2*len(c.cols))}
