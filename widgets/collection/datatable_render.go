@@ -203,7 +203,7 @@ func (r *renderTable) syncFocus() {
 		return
 	}
 	focus := r.Focused()
-	mine := core.RenderObject(focus) == r
+	mine := core.RenderObject(focus) == r || r.inEditor(focus)
 	if cell, ok := focus.(*renderTableCell); ok && cell.c == c {
 		mine = true
 	}
@@ -232,6 +232,21 @@ func (r *renderTable) syncFocus() {
 	if core.FocusTarget(r) != focus {
 		r.RequestFocus()
 	}
+}
+
+// inEditor reports whether focus is in the editor of a cell that is still in
+// the tree: one that a click just closed keeps the keyboard until the build
+// takes it away, and the keyboard goes from it to the cell in focus.
+func (r *renderTable) inEditor(focus core.FocusTarget) bool {
+	if r.editor == nil || focus == nil {
+		return false
+	}
+	for ro := core.RenderObject(focus); ro != nil; ro = ro.Parent() {
+		if ro == r.editor {
+			return true
+		}
+	}
+	return false
 }
 
 // focusCell returns the object of the cell in focus, or nil if it is out of
