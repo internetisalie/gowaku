@@ -110,7 +110,8 @@ const (
 	// TableCancelEscape is Escape in the editor, or the editor's own Cancel.
 	TableCancelEscape TableCancelReason = iota
 	// TableCancelDropped is an edit that OnCommit refused when the keyboard
-	// left the editor for elsewhere in the window: the table drops its text.
+	// left the editor for elsewhere in the window, in a table without
+	// OnRowCommit or OnRowCancel: the table drops its text.
 	TableCancelDropped
 	// TableCancelRow is TableController.CancelRow while the editor was open.
 	TableCancelRow
@@ -378,8 +379,8 @@ type Table[T any] struct {
 	// the editor open; true closes it. Without OnCommit no cell is editable.
 	OnCommit func(e TableEdit) bool
 	// OnCancel reports that the editor of a cell closed without its edit:
-	// Escape, an edit OnCommit refused when the keyboard left the editor, or
-	// TableController.CancelRow. OnCancelEdit reports the same with the
+	// Escape, an edit OnCommit refused when the keyboard left the editor of a
+	// table without a row edit, or TableController.CancelRow. OnCancelEdit reports the same with the
 	// reason; a table calls both when both are set.
 	OnCancel     func(row, column int)
 	OnCancelEdit func(e TableCancel)
@@ -400,10 +401,12 @@ type Table[T any] struct {
 	// selection stay on the row, no context menu opens on another row, and the
 	// sort is not asked for; the filter goes once the row edit closes. When
 	// the keyboard left the table, the row edit stays open and the table does
-	// not take the keyboard back. A refused edit of a cell keeps everything
-	// where it is, as without a row edit; when the keyboard leaves the table
-	// its text is dropped and the row edit stays open. Nil OnRowCommit accepts
-	// every row.
+	// not take the keyboard back. An edit of a cell that OnCommit refuses is
+	// never dropped: a move it holds back keeps everything where it is and
+	// opens the editor anew with its text, which takes the keyboard back;
+	// when the keyboard leaves the table, the text stays in the editor as the
+	// pending edit of the row, which CommitRow tries again and CancelRow
+	// discards. Nil OnRowCommit accepts every row.
 	//
 	// With RowKey the row edit follows the key of its row, as the focus does,
 	// so that OnCommit may sort the rows; without it, it stays at its index.

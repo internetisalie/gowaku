@@ -406,10 +406,12 @@ func (r *renderTableCell) HandleHover(inside bool) {
 	}
 }
 
-// CanFocus implements core.FocusTarget.
+// CanFocus implements core.FocusTarget. From a press the table took until
+// its next layout, the table takes the keyboard in place of the cell, so that
+// it stays one stop of Tab.
 func (r *renderTableCell) CanFocus() bool {
 	c := r.c
-	return !c.editing && c.ro != nil && c.ro.focusCell() == r
+	return !c.editing && !c.pressed && c.ro != nil && c.ro.focusCell() == r
 }
 
 // HandleKey implements core.FocusTarget. The keys go on to the table.

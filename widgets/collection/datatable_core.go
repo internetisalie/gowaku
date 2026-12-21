@@ -162,8 +162,8 @@ type tableCore struct {
 	// Table.OnRowCommit or OnRowCancel turn on. While both are open, editRow
 	// is rowEdit. rowKeyed says the table had RowKey when the row edit
 	// opened, and rowKey is the key of its row then, which the row edit
-	// follows. keepRow says the editor just dropped a refused edit as the
-	// keyboard left the table, which keeps the row edit open.
+	// follows. keepRow says the editor just kept or dropped a refused edit as
+	// the keyboard left the table, which keeps the row edit open.
 	rowEditing bool
 	rowEdit    int
 	rowKeyed   bool
@@ -357,7 +357,8 @@ func (c *tableCore) build(ctx core.BuildContext, shaper *text.Shaper, cfg tableC
 	}
 	if c.editing {
 		// Each opening is a new editor, which takes the keyboard anew.
-		children = append(children, core.Keyed(c.editSeq, focusFirst{onLeave: c.editorLeft, child: c.editor()}))
+		seq := c.editSeq
+		children = append(children, core.Keyed(seq, focusFirst{onLeave: func() { c.editorLeft(seq) }, child: c.editor()}))
 	}
 	view := tableBody{c: c, children: children}
 	inner := basic.ScrollFrame{Axis: layout.Horizontal, State: &c.horz, View: view}

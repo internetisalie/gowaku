@@ -227,8 +227,9 @@ func (c *TableController) EditCell(row, column int) {
 // CommitRow ends the row edit of the table (Table.OnRowCommit) as leaving the
 // row does: it commits the editor that is open, then asks OnRowCommit. It
 // reports whether no row edit is left open: false when OnCommit or
-// OnRowCommit refused, true when none was open. A Save button calls it before
-// it saves.
+// OnRowCommit refused, true when none was open. When OnCommit refuses the
+// edit of the cell, the editor opens anew with its text and takes the
+// keyboard. A Save button calls it before it saves.
 func (c *TableController) CommitRow() bool {
 	if v, ok := c.view.(rowEditListener); ok {
 		return v.commitRow()
