@@ -393,14 +393,18 @@ type Table[T any] struct {
 	// ends when the cell in focus or the selection goes to another row (the
 	// pointer, the arrows, Tab past the last editable cell of the row,
 	// Ctrl+A, TableController.EditCell or Select on another row) and when the
-	// keyboard leaves the table: the table commits the editor that is open,
+	// keyboard leaves the table, and before OnSort or OnFilter, since the row
+	// edit names its row by index: the table commits the editor that is open,
 	// then calls OnRowCommit with the index of the row. False keeps the row
 	// edit open and refuses the move inside the table, so that the cell in
-	// focus and the selection stay on the row; when the keyboard left the
-	// table, the row edit stays open and the table does not take the keyboard
-	// back. A refused edit of a cell keeps everything where it is, as without
-	// a row edit; when the keyboard leaves the table its text is dropped and
-	// the row edit stays open. Nil OnRowCommit accepts every row.
+	// focus and the selection stay on the row, and the sort or the filter is
+	// not asked for; when the keyboard left the table, the row edit stays
+	// open and the table does not take the keyboard back. A refused edit of a
+	// cell keeps everything where it is, as without a row edit; when the
+	// keyboard leaves the table its text is dropped and the row edit stays
+	// open. Nil OnRowCommit accepts every row. Of the methods of
+	// TableController only EditCell and Select end the row edit: call
+	// CommitRow before the others, and before changing the rows.
 	//
 	// Escape with no editor open cancels the row edit: OnRowCancel runs and
 	// the edit closes. The caller undoes what the commits of its cells did.

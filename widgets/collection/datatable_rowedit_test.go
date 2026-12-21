@@ -21,6 +21,8 @@ type rowEditLog struct {
 	oldCancels            int
 	rowCommits, rowCancel []int
 	checks                []int
+	sorts                 []TableSort
+	filters               []TableFilter
 	refuseCell, refuseRow bool
 }
 
@@ -43,6 +45,8 @@ func rowEditTable(t *testing.T, ctrl *TableController, log *rowEditLog) *core.Tr
 			return !log.refuseRow
 		},
 		OnRowCancel: func(row int) { log.rowCancel = append(log.rowCancel, row) },
+		OnSort:      func(s TableSort) { log.sorts = append(log.sorts, s) },
+		OnFilter:    func(_ int, f TableFilter) { log.filters = append(log.filters, f) },
 	})
 }
 
@@ -503,5 +507,60 @@ func TestDataTable_WithoutRowCallbacksEscapeGoesOn(t *testing.T) {
 	tableKey(tree, input.KeyEscape, 0)
 	if escapes != 1 || len(edits) != 1 {
 		t.Errorf("escapes %d, edits %v", escapes, edits)
+	}
+}
+
+func TestDataTable_SortEndsTheRowEdit(t *testing.T) {
+	ctrl := &TableController{}
+	var log rowEditLog
+	tree := rowEditTable(t, ctrl, &log)
+	var now uint32
+	header := geom.Offset{X: xTitle, Y: tableHeaderHeight / 2}
+	clickAt(tree, cellAt(2, xTitle), 0, &now)
+	tableKey(tree, input.KeyF2, 0)
+	tree.DispatchText("!")
+	clickAt(tree, header, 0, &now)
+	if !slices.Equal(log.edits, []TableEdit{{Row: 2, Column: 0, Text: "Track 2!"}}) || !slices.Equal(log.rowCommits, []int{2}) {
+		t.Fatalf("edits %v, row commits %v", log.edits, log.rowCommits)
+	}
+	if len(log.sorts) != 1 || editingRow(ctrl) != -1 {
+		t.Fatalf("sorts %v, editing row %d", log.sorts, editingRow(ctrl))
+	}
+
+	// A refused row commit keeps the order and the row edit.
+	clickAt(tree, cellAt(3, xTitle), 0, &now)
+	tableKey(tree, input.KeyF2, 0)
+	tree.DispatchText("?")
+	log.refuseRow = true
+	clickAt(tree, header, 0, &now)
+	if len(log.sorts) != 1 || editingRow(ctrl) != 3 || !slices.Equal(log.rowCommits, []int{2, 3}) {
+		t.Errorf("sorts %v, editing row %d, row commits %v", log.sorts, editingRow(ctrl), log.rowCommits)
+	}
+}
+
+func TestDataTable_FilterEndsTheRowEdit(t *testing.T) {
+	for _, refuse := range []bool{false, true} {
+		ctrl := &TableController{}
+		var log rowEditLog
+		tree := rowEditTable(t, ctrl, &log)
+		var now uint32
+		clickAt(tree, cellAt(2, xArtist), 0, &now)
+		clickAt(tree, cellAt(2, xBox), 0, &now)
+		log.refuseRow = refuse
+		tableKey(tree, input.KeyLeft, 0)
+		tableKey(tree, input.KeyLeft, 0)
+		tableKey(tree, input.KeyDown, input.ModAlt)
+		if d := wtest.FindRole(tree.Semantics(), semantics.RoleDialog); d == nil {
+			t.Fatalf("refuse %v: no filter", refuse)
+		}
+		tree.DispatchText("7")
+		wtest.Ops(tree, tableScreen)
+		wantFilters, wantEditing := 1, -1
+		if refuse {
+			wantFilters, wantEditing = 0, 2
+		}
+		if len(log.filters) != wantFilters || editingRow(ctrl) != wantEditing || !slices.Equal(log.rowCommits, []int{2}) {
+			t.Errorf("refuse %v: filters %v, editing row %d, row commits %v", refuse, log.filters, editingRow(ctrl), log.rowCommits)
+		}
 	}
 }

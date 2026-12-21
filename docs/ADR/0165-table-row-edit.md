@@ -37,6 +37,11 @@ WPF の `DataGrid` の 2 段の編集に従う。
 - セルのエディターが開いているときの Escape はセルを取り消す（今まで通り）。エディターが無く行の編集が開いているときの Escape は `OnRowCancel(row)` を呼び、行の編集を閉じる。セルの確定でアプリが行に入れた値を戻すのは、アプリの仕事である。
 - `OnRowCommit` が無く `OnRowCancel` だけあるときは、どの行の確定も受け入れる。
 
+### 並べ替えと絞り込み
+
+- 行の編集は行を添字で持つので、並べ替えの後まで残してはならない。WPF と同じく、並べ替えの前に行の編集を終える。見出しのクリック、見出しの上の Enter、スクリーンリーダーのタップが `OnSort` を呼ぶ前に、開いているセルを確定し、`OnRowCommit` を呼ぶ。どちらかが拒めば `OnSort` は呼ばない（並びは変わらない）。
+- 絞り込みも行を替えるので同じにした。フィルターのポップアップが `OnFilter` を呼ぶ前に行の編集を終え、`OnRowCommit` が拒めば `OnFilter` は呼ばない。ポップアップにはキーボードが移るので、ふつうは次のフレームの始めにすでに終わっている。拒まれて開いたままのときに、これが絞り込みを止める。
+
 ### キーボードが表を出たこと
 
 - `renderTable` を `core.FocusWithinListener` にし、フォーカスが表の下から出たことを聞く。ただし、エディターが開くときはセルがフォーカスを取れなくなり（`CanFocus` が偽）、次の Build の前（`dropHiddenFocus`）にフォーカスがいったん無くなってから、レイアウトでエディターに移る。そのため、出たかどうかは次のフレームの始め（`StateBase.Poster`）に決める。そのときキーボードが表の下にあれば何もしない。
@@ -59,8 +64,8 @@ WPF の `DataGrid` の 2 段の編集に従う。
 - 行のデータを表は持たない。`IEditableObject` のような、行の値を写して取り消しで戻す仕組みは無い。`OnRowCancel` を受けたアプリが、セルの確定で変えた値を戻す。
 - `CommitNew`/`CancelNew` の区別は無い。「追加」で足した行も普通の行で、足したことを知っているのはアプリである。取り消しで行を消すのは `OnRowCancel` の中でアプリが行う。
 - WPF の `DataGrid` は、キーボードが表を出ても行の編集を確定しない（論理フォーカスが残る）。ここではキーボードが表の下を出ると行を終える。表の外のメニューやポップアップ（`OnContextMenu` で開いたメニュー、列のフィルター）にキーボードが移るときも同じである。
-- WPF は並べ替えの前に編集を確定する。ここでは並べ替えとフィルターはアプリの仕事なので、見出しのクリックは行の編集を終えない（フィルターはキーボードがポップアップに移るので終わる）。行の編集はセルのエディターと同じく行を添字で持ち、`RowKey` があっても行を追わない。行が減ってその添字が無くなると、コールバック無しで閉じる。開いた行の編集があるまま並べ替えるときは、アプリが先に `CommitRow` を呼ぶ。
-- 行の編集を終えるコントローラーのメソッドは `Select` と `EditCell` だけである。`SetFocusedCell`、`SetSelection`、`AddRange`、`RemoveRange`、`Toggle`、`SelectAll`、`ClearSelection` は行の編集に触れない。アプリが動かすときは先に `CommitRow` を呼ぶ。
+- 行の編集はセルのエディターと同じく行を添字で持ち、`RowKey` があっても行を追わない（WPF は項目そのものを持つ）。そのため並べ替えと絞り込みの前に終える（上の「並べ替えと絞り込み」）。アプリが `Rows` を替えて行が減り、その添字が無くなると、コールバック無しで閉じる。アプリが表の外から行を替えるときは、先に `CommitRow` を呼ぶ。
+- 行の編集を終えるコントローラーのメソッドは `Select` と `EditCell` だけである（WPF のコントローラーには当たるものが無い。決めたことである）。`SetFocusedCell`、`SetSelection`、`AddRange`、`RemoveRange`、`Toggle`、`SelectAll`、`ClearSelection` は行の編集に触れない。アプリが動かすときは先に `CommitRow` を呼ぶ。
 - キーボードが表を出たときに拒まれた行の編集は、表がキーボードを取り戻さずに開いたまま残る。WPF にはこの場合が無い。
 - 別の行のウィジェットのセルにキーボードが入り、`OnRowCommit` が拒むと、フォーカスのセルは行に残り、表は今まで通りフォーカスのセルにキーボードを戻す。
 - 編集中の行に印（WPF の行見出しの鉛筆）は付けない。表に行見出しが無く、見た目は変えない。
@@ -74,5 +79,7 @@ WPF の `DataGrid` の 2 段の編集に従う。
   - `TestDataTable_RefusedRowCommitKeepsTheRow`: 拒まれると、クリック、矢印、`Select`、次の行への Tab でもフォーカスのセルと選択は行に残り、キーボードはセルに戻る。キーボードが表を出たときは行の編集が残り、キーボードは戻らない。
   - `TestDataTable_EscapeCancelsTheCellThenTheRow`: 1 度目の Escape はセルを取り消し（`TableCancelEscape`）、2 度目は `OnRowCancel` を呼ぶ。
   - `TestDataTable_CancelReasons`: 行の編集の無い表で Escape と捨てた編集の理由、行の編集のある表で捨てた編集が行の編集を残すこと。
+  - `TestDataTable_SortEndsTheRowEdit`: 見出しのクリックはセルを確定し、`OnRowCommit` の後に `OnSort` を呼ぶ。拒まれると `OnSort` は呼ばれず、行の編集は残る。
+  - `TestDataTable_FilterEndsTheRowEdit`: フィルターへの入力は `OnRowCommit` の後に `OnFilter` を呼ぶ。拒まれると `OnFilter` は呼ばれない。
   - `TestTableController_CommitRowAndCancelRow`、`TestDataTable_RowEditNextToWidgetCells`、`TestDataTable_WithoutRowCallbacksEscapeGoesOn`（コールバックの無い表では、セルの確定の後の Escape は表の外に届く）。
 - 今までのテストは変えずに通る。

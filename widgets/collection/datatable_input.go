@@ -346,8 +346,13 @@ func (c *tableCore) dropIndex() int {
 }
 
 // sortBy asks for the next order of the column at j, in the order they show.
+// The row edit ends first, since it names its row by index; if OnCommit or
+// OnRowCommit refuses, the rows keep their order.
 func (c *tableCore) sortBy(j int) bool {
 	if j < 0 || j >= len(c.cols) || !c.cols[j].sortable {
+		return false
+	}
+	if !c.endRow(true) {
 		return false
 	}
 	h := c.cols[j]
