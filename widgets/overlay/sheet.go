@@ -122,6 +122,8 @@ type sheetRouteState struct {
 	controller motion.AnimationController
 	// previous had the focus before the sheet.
 	previous core.FocusTarget
+	// leaving is the render object registered with kit.RouteLeaving, kept so Dispose can drop it.
+	leaving core.RenderObject
 }
 
 // CreateState implements core.StatefulWidget.
@@ -147,12 +149,15 @@ func (s *sheetRouteState) InitState() {
 func (s *sheetRouteState) Dispose() {
 	h := s.Widget().(sheetRoute).handle
 	h.leave, h.done = nil, true
+	kit.RouteGone(s.leaving)
 	s.controller.Dispose()
 }
 
 func (s *sheetRouteState) dismiss() {
 	if s.controller.Status() != motion.Reversing {
 		s.Widget().(sheetRoute).handle.done = true
+		s.leaving = s.Context().RenderObject()
+		kit.RouteLeaving(s.leaving, s.previous)
 		s.controller.Reverse()
 	}
 }
@@ -176,9 +181,7 @@ func (s *sheetRouteState) requestDismiss() {
 }
 
 func (s *sheetRouteState) gone() {
-	if s.previous != nil {
-		core.RestoreFocus(s.previous)
-	}
+	kit.RestoreFocusFrom(s.Context(), s.previous)
 	s.Widget().(sheetRoute).handle.entry.Remove()
 }
 
@@ -236,7 +239,7 @@ func (s *sheetRouteState) Build(ctx core.BuildContext) core.Widget {
 		Child: interact.Focus{
 			Enabled:     true,
 			Autofocus:   true,
-			OnAutofocus: func(previous core.FocusTarget) { s.previous = previous },
+			OnAutofocus: func(previous core.FocusTarget) { s.previous = kit.InheritFocus(previous) },
 			OnKey:       s.key,
 			Child: interact.GestureDetector{OnTap: s.scrimTap, Child: basic.Stack{Fit: layout.StackExpand, Children: []core.Widget{
 				basic.Container{Color: scrim.WithAlpha(scrim.A * fade)},

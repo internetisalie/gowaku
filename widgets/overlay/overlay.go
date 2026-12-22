@@ -255,6 +255,8 @@ type dialogRouteState struct {
 	controller motion.AnimationController
 	// previous had the focus before the dialog.
 	previous core.FocusTarget
+	// leaving is the render object registered with kit.RouteLeaving, kept so Dispose can drop it.
+	leaving core.RenderObject
 	// gate holds the OnDismissRequest of the Dialog inside.
 	gate dialogGate
 }
@@ -288,12 +290,15 @@ func (s *dialogRouteState) InitState() {
 func (s *dialogRouteState) Dispose() {
 	h := s.Widget().(dialogRoute).handle
 	h.leave, h.done = nil, true
+	kit.RouteGone(s.leaving)
 	s.controller.Dispose()
 }
 
 func (s *dialogRouteState) dismiss() {
 	if s.controller.Status() != motion.Reversing {
 		s.Widget().(dialogRoute).handle.done = true
+		s.leaving = s.Context().RenderObject()
+		kit.RouteLeaving(s.leaving, s.previous)
 		s.controller.Reverse()
 	}
 }
@@ -311,9 +316,7 @@ func (s *dialogRouteState) requestDismiss() {
 }
 
 func (s *dialogRouteState) gone() {
-	if s.previous != nil {
-		core.RestoreFocus(s.previous)
-	}
+	kit.RestoreFocusFrom(s.Context(), s.previous)
 	s.Widget().(dialogRoute).handle.entry.Remove()
 }
 
@@ -350,7 +353,7 @@ func (s *dialogRouteState) Build(ctx core.BuildContext) core.Widget {
 		Child: interact.Focus{
 			Enabled:     true,
 			Autofocus:   true,
-			OnAutofocus: func(previous core.FocusTarget) { s.previous = previous },
+			OnAutofocus: func(previous core.FocusTarget) { s.previous = kit.InheritFocus(previous) },
 			OnKey:       s.key,
 			// The tap goes around everything, because Center covers the scrim.
 			Child: interact.GestureDetector{OnTap: s.requestDismiss, Child: basic.Stack{Fit: layout.StackExpand, Children: []core.Widget{
