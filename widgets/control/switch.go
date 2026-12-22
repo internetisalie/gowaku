@@ -333,7 +333,7 @@ type SegmentedControl struct {
 	// { return overlay.Tooltip{Message: label, Child: c} }. control cannot name
 	// overlay, which uses it.
 	Tooltip func(label string, child core.Widget) core.Widget
-	// Style overrides the colours and the type size of the control.
+	// Style overrides the colors and the type size of the control.
 	Style SegmentedStyle
 }
 
@@ -352,7 +352,7 @@ type Segment struct {
 // SegmentedStyle changes how a SegmentedControl looks. A zero field keeps the
 // theme's.
 type SegmentedStyle struct {
-	// Track is the colour of the ground, and Plate that of the chosen segment.
+	// Track is the color of the ground, and Plate that of the chosen segment.
 	Track, Plate geom.Color
 	// Border outlines the ground with a line of one pixel.
 	Border geom.Color

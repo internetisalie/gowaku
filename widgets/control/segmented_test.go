@@ -57,8 +57,7 @@ func TestSegmentedControl_IconSegmentIsNamedByItsLabel(t *testing.T) {
 func TestSegmentedControl_DisabledSegmentIsSkipped(t *testing.T) {
 	var chose []int
 	selected := 0
-	var tt *gowakutest.Tester
-	tt = mountSegmented(t, control.SegmentedControl{
+	tt := mountSegmented(t, control.SegmentedControl{
 		Segments: []control.Segment{{Label: "One"}, {Label: "Two", Disabled: true}, {Label: "Three"}},
 		Selected: selected,
 		OnChange: func(i int) { chose = append(chose, i) },
@@ -87,8 +86,8 @@ func TestSegmentedControl_DisabledSegmentIsSkipped(t *testing.T) {
 	}
 }
 
-// Style.Track is the colour of the ground of the control.
-func TestSegmentedControl_StyleTrackColoursTheGround(t *testing.T) {
+// Style.Track is the color of the ground of the control.
+func TestSegmentedControl_StyleTrackColorsTheGround(t *testing.T) {
 	track := geom.Color{R: 1, G: 0, B: 1, A: 1}
 	tt := mountSegmented(t, control.SegmentedControl{
 		Options: []string{"One", "Two"}, OnChange: func(int) {}, Label: "Pick",
@@ -103,7 +102,7 @@ func TestSegmentedControl_StyleTrackColoursTheGround(t *testing.T) {
 	x, y := int(g.Rect.X+g.Rect.W)-2, int(g.Rect.Y+g.Rect.H/2)
 	r, gr, b, _ := img.At(x, y).RGBA()
 	if r>>8 != 255 || gr>>8 != 0 || b>>8 != 255 {
-		t.Errorf("the ground at (%d,%d) is %v %v %v, want the track colour", x, y, r>>8, gr>>8, b>>8)
+		t.Errorf("the ground at (%d,%d) is %v %v %v, want the track color", x, y, r>>8, gr>>8, b>>8)
 	}
 }
 
@@ -131,7 +130,7 @@ func TestSegmentedControl_KeepPlateShowsTheChosenSegmentWhenDisabled(t *testing.
 		r, g, b, _ := img.At(x, y).RGBA()
 		onPlate := g>>8 > 200 && r>>8 < 60 && b>>8 < 60 // dimmed a little while disabled
 		if onPlate != keep {
-			t.Errorf("KeepPlate %v: the pixel at (%d,%d) is %v %v %v, plate colour present %v", keep, x, y, r>>8, g>>8, b>>8, onPlate)
+			t.Errorf("KeepPlate %v: the pixel at (%d,%d) is %v %v %v, plate color present %v", keep, x, y, r>>8, g>>8, b>>8, onPlate)
 		}
 	}
 }
