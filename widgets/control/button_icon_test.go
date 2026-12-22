@@ -16,6 +16,23 @@ func mountButton(t *testing.T, b control.Button) *gowakutest.Tester {
 	return gowakutest.New(t, basic.Align{Alignment: layout.AlignTopLeft, Child: b}, gowakutest.Options{})
 }
 
+func TestCheckbox_HideLabelKeepsAccessibleName(t *testing.T) {
+	changed := false
+	box := control.Checkbox{Label: "Run automatically", HideLabel: true, OnChange: func(v bool) { changed = v }}
+	tt := gowakutest.New(t, basic.Align{Alignment: layout.AlignTopLeft, Child: box}, gowakutest.Options{})
+	n, ok := tt.FindRole(semantics.RoleCheckbox, box.Label)
+	if !ok || n.Rect.W != n.Rect.H || n.Rect.W == 0 {
+		t.Fatalf("want a labeled square checkbox:\n%s", tt.Dump())
+	}
+	if _, drawn := tt.FindRole(semantics.RoleText, box.Label); drawn {
+		t.Error("the hidden label was drawn")
+	}
+	tt.Tap(box.Label)
+	if !changed {
+		t.Error("tap did not check the box")
+	}
+}
+
 func TestButton_HideLabelDrawsTheIconInASquare(t *testing.T) {
 	for _, c := range []struct {
 		size control.ButtonSize

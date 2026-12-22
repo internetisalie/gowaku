@@ -214,9 +214,11 @@ func (s *buttonState) Build(ctx core.BuildContext) core.Widget {
 // OnChange it is disabled.
 type Checkbox struct {
 	core.StatefulBase
-	Value    bool
-	Label    string
-	OnChange func(bool)
+	Value bool
+	Label string
+	// HideLabel draws only the box. Label still names it for assistive technology.
+	HideLabel bool
+	OnChange  func(bool)
 }
 
 const checkboxGap = theme.Space8
@@ -275,7 +277,7 @@ func (s *checkboxState) Build(ctx core.BuildContext) core.Widget {
 		box.Border = paint.Stroke{Width: 1, Color: motion.LerpColor(line, fill, on)}
 	}
 	row := s.Ring(th.Radius.Check, th.Color.AccentInk, box)
-	if c.Label != "" {
+	if c.Label != "" && !c.HideLabel {
 		row = basic.Row{Size: layout.MainMin, Spacing: checkboxGap, Cross: layout.CrossCenter, Children: []core.Widget{
 			row, basic.Text{Content: c.Label, Style: kit.Colored(th.Text.Body, ink)},
 		}}
