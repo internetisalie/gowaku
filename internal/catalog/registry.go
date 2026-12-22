@@ -27,6 +27,13 @@ func Entries() []Entry {
 			EN: "A short text beside the text it belongs to that does something when pressed. It is set in the accent ink and underlined under the pointer. Enter presses it, Space does not. Without `OnPress` it is disabled.",
 		},
 
+		{
+			Name: "overlay.SplitButton", Category: "actions", Scene: sceneOverlaySplitButton, Act: click(semantics.RoleButton, "Save options", 0, primary),
+			Width: 360, Height: 200,
+			JA: "右の矢印でメニューを開けるボタン。ボタンはいつもの操作をすぐに実行し、メニューにはその別の形や設定を `Items` で並べる。`OnPress` がなければボタンだけが、`Items` がなければ矢印だけが無効になる。",
+			EN: "A button with a chevron that opens a menu below it. The button does the usual thing at once, and the menu holds its variants or settings in `Items`. Without `OnPress` only the button is disabled, and without `Items` only the chevron.",
+		},
+
 		// Input.
 		{
 			Name: "field.Input", Also: []string{"field.InputController"}, Category: "input", Scene: sceneFieldInput,

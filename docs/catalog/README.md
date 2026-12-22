@@ -6,7 +6,7 @@
 - [English](en/README.md)
 - [Site / サイト](https://bankai-tensei.github.io/gowaku/catalog/) (search, filter, light/dark)
 
-119 entries, 107 with pictures in light and dark.
+120 entries, 108 with pictures in light and dark.
 
 ## 再生成 / Regenerate
 
