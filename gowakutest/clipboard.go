@@ -1,7 +1,10 @@
 package gowakutest
 
 import (
+	"bytes"
+	"image/png"
 	"slices"
+	"sync"
 
 	"github.com/bankai-tensei/gowaku/core"
 	"github.com/bankai-tensei/gowaku/geom"
@@ -25,6 +28,8 @@ type host struct {
 	// next Pump.
 	noNotifications bool
 	answers         []func(error)
+	postMu          sync.Mutex
+	posts           []func()
 }
 
 var (
@@ -99,4 +104,50 @@ func (tt *Tester) ClipboardContent() core.ClipboardContent {
 // with gowaku.ReadClipboard.
 func (tt *Tester) SetClipboardContent(c core.ClipboardContent) {
 	tt.host.WriteClipboard(platform.ClipboardContent(c))
+}
+
+// ClipboardReader implements platform.ClipboardBytes, for
+// gowaku.ReadClipboardBytes: text types give the text, "image/png" the image
+// encoded, and the answer reaches done at the next Pump.
+func (h *host) ClipboardReader(mime string, limit int) func() ([]byte, error) {
+	var data []byte
+	switch {
+	case slices.Contains([]string{"text/plain", "text/plain;charset=utf-8", "UTF8_STRING"}, mime) && h.clip.Text != "":
+		data = []byte(h.clip.Text)
+	case mime == "text/html" && h.clip.HTML != "":
+		data = []byte(h.clip.HTML)
+	case mime == "image/png" && h.clip.Image != nil:
+		var b bytes.Buffer
+		if err := png.Encode(&b, h.clip.Image); err == nil {
+			data = b.Bytes()
+		}
+	}
+	return func() ([]byte, error) {
+		if data == nil {
+			return nil, platform.ErrClipboardEmpty
+		}
+		if len(data) > limit {
+			return nil, platform.ErrClipboardTooLarge
+		}
+		return data, nil
+	}
+}
+
+// PostUI implements the hook of gowaku.ReadClipboardBytes that runs a function
+// on the UI goroutine: here, at the next Pump.
+func (h *host) PostUI(fn func()) {
+	h.postMu.Lock()
+	h.posts = append(h.posts, fn)
+	h.postMu.Unlock()
+}
+
+// runPosts runs what PostUI queued.
+func (h *host) runPosts() {
+	h.postMu.Lock()
+	fns := h.posts
+	h.posts = nil
+	h.postMu.Unlock()
+	for _, fn := range fns {
+		fn()
+	}
 }

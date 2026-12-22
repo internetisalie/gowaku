@@ -209,3 +209,9 @@ func (w *Window) WriteClipboard(c platform.ClipboardContent) {
 		put(CF_HDROP, clip.EncodeDropFiles(c.Files))
 	}
 }
+
+// ClipboardReader implements platform.ClipboardBytes. Windows hands the
+// clipboard over synchronously, so it is read here, on the UI goroutine.
+func (w *Window) ClipboardReader(mime string, limit int) func() ([]byte, error) {
+	return clip.SyncReader(w, mime, limit)
+}

@@ -49,6 +49,7 @@ func (h *host) RequestNotifications(done func(error)) {
 
 // answer calls the done functions of RequestNotifications.
 func (h *host) answer() {
+	h.runPosts()
 	var err error
 	if h.noNotifications {
 		err = platform.ErrNoNotifications

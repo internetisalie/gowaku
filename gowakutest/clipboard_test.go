@@ -1,8 +1,10 @@
 package gowakutest_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/bankai-tensei/gowaku"
 	"github.com/bankai-tensei/gowaku/gowakutest"
@@ -91,5 +93,68 @@ func TestClipboard_WriteClipboardReachesTheTester(t *testing.T) {
 	tt.SetClipboard("plain")
 	if got := tt.ClipboardContent(); got.HTML != "" || got.Files != nil {
 		t.Errorf("SetClipboard must replace every kind, got %+v", got)
+	}
+}
+
+// bytesReader reads the clipboard as bytes on a press, and keeps what the
+// callback was given.
+type bytesReader struct {
+	gowaku.StatelessBase
+	mime  string
+	limit int
+	got   *[]byte
+	err   *error
+	calls *int
+	// early is how many times the callback had run when ReadClipboardBytes returned.
+	early *int
+}
+
+func (b bytesReader) Build(ctx gowaku.BuildContext) gowaku.Widget {
+	return control.Button{Label: "Read", OnPress: func() {
+		gowaku.ReadClipboardBytes(ctx, b.mime, b.limit, func(data []byte, err error) {
+			*b.got, *b.err = data, err
+			*b.calls++
+		})
+		*b.early = *b.calls
+	}}
+}
+
+// readBytes presses Read and pumps frames until the callback ran.
+func readBytes(t *testing.T, mime string, limit int, set func(tt *gowakutest.Tester)) ([]byte, int, error) {
+	t.Helper()
+	var got []byte
+	var err error
+	var calls, early int
+	tt := gowakutest.New(t, bytesReader{mime: mime, limit: limit, got: &got, err: &err, calls: &calls, early: &early}, goFonts)
+	set(tt)
+	tt.Tap("Read")
+	if early != 0 {
+		t.Fatal("the callback ran inside ReadClipboardBytes, not later on the UI goroutine")
+	}
+	for i := 0; i < 500 && calls == 0; i++ {
+		time.Sleep(2 * time.Millisecond)
+		tt.Pump()
+	}
+	return got, calls, err
+}
+
+func TestClipboard_ReadBytesAnswersOnTheUIGoroutineWithTheBytes(t *testing.T) {
+	got, calls, err := readBytes(t, "text/plain;charset=utf-8", 100, func(tt *gowakutest.Tester) { tt.SetClipboard("hello") })
+	if calls != 1 || err != nil || string(got) != "hello" {
+		t.Errorf("got %q, %v after %d calls, want hello, nil, 1", got, err, calls)
+	}
+}
+
+func TestClipboard_ReadBytesOverTheLimitFailsAndKeepsNothing(t *testing.T) {
+	got, calls, err := readBytes(t, "text/plain;charset=utf-8", 3, func(tt *gowakutest.Tester) { tt.SetClipboard("hello") })
+	if calls != 1 || !errors.Is(err, gowaku.ErrClipboardTooLarge) || got != nil {
+		t.Errorf("got %q, %v after %d calls, want nothing and ErrClipboardTooLarge", got, err, calls)
+	}
+}
+
+func TestClipboard_ReadBytesOfATypeThatIsNotThereIsEmpty(t *testing.T) {
+	_, calls, err := readBytes(t, "image/png", 100, func(tt *gowakutest.Tester) { tt.SetClipboard("hello") })
+	if calls != 1 || !errors.Is(err, gowaku.ErrClipboardEmpty) {
+		t.Errorf("got %v after %d calls, want ErrClipboardEmpty", err, calls)
 	}
 }

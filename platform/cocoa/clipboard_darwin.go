@@ -12,6 +12,7 @@ import (
 	"github.com/ebitengine/purego/objc"
 
 	"github.com/bankai-tensei/gowaku/platform"
+	"github.com/bankai-tensei/gowaku/platform/internal/clip"
 )
 
 // The pasteboard types, by their uniform type identifiers.
@@ -163,4 +164,10 @@ func decodePNG(b []byte) *image.NRGBA {
 	out := image.NewNRGBA(img.Bounds())
 	draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
 	return out
+}
+
+// ClipboardReader implements platform.ClipboardBytes. The pasteboard hands its
+// data over synchronously, so it is read here, on the UI goroutine.
+func (w *Window) ClipboardReader(mime string, limit int) func() ([]byte, error) {
+	return clip.SyncReader(w, mime, limit)
 }

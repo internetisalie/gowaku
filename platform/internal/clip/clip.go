@@ -239,3 +239,34 @@ func ParseURIList(s string) []string {
 	}
 	return out
 }
+
+// SyncReader serves platform.ClipboardBytes for a system that hands the
+// clipboard over synchronously: the data is read now, on the calling
+// goroutine, and the function returned only gives it back. It is as the
+// system keeps it, so the MIME type is that of the data converted back.
+func SyncReader(c platform.Clipboard, mime string, limit int) func() ([]byte, error) {
+	var kind platform.ClipboardKinds
+	switch {
+	case contains(TextTypes, mime):
+		kind = platform.ClipboardText
+	case contains(HTMLTypes, mime):
+		kind = platform.ClipboardHTML
+	case contains(ImageTypes, mime):
+		kind = platform.ClipboardImage
+	case contains(FileTypes, mime):
+		kind = platform.ClipboardFiles
+	default:
+		return func() ([]byte, error) { return nil, platform.ErrClipboardEmpty }
+	}
+	content := c.ReadClipboard(kind)
+	for _, o := range Encode(&content) {
+		if o.Type != mime {
+			continue
+		}
+		if len(o.Data) > limit {
+			return func() ([]byte, error) { return nil, platform.ErrClipboardTooLarge }
+		}
+		return func() ([]byte, error) { return o.Data, nil }
+	}
+	return func() ([]byte, error) { return nil, platform.ErrClipboardEmpty }
+}
