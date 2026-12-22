@@ -294,7 +294,9 @@ type renderDockStripTab struct {
 
 // HandlePointer implements core.PointerTarget.
 func (r *renderDockStripTab) HandlePointer(e *core.PointerEvent) {
-	at := core.LocalToGlobal(r, e.Pos)
+	// dropAt subtracts the dock's layout offset. Keep the pointer in those
+	// same units even when an ancestor scales the dock for painting.
+	at := core.GlobalOffset(r).Add(e.Pos)
 	switch e.Kind {
 	case core.PointerDown:
 		if e.Button != input.ButtonPrimary {

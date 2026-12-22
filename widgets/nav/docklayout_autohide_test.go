@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bankai-tensei/gowaku/widgets/basic"
 	"github.com/bankai-tensei/gowaku/widgets/internal/kit"
 	"github.com/bankai-tensei/gowaku/widgets/internal/wtest"
 
@@ -513,6 +514,23 @@ func TestDockLayout_FlyoutCloseAndActivate(t *testing.T) {
 	h.render()
 	if len(h.ctrl.hidden) != 0 || !slices.Contains(h.ctrl.closed, "b") {
 		t.Error("got hidden panels left")
+	}
+}
+
+func TestDockLayout_DragFromZoomedStrip(t *testing.T) {
+	h := newDockHarness(t, twoGroups(), "files", "a", "b")
+	h.ctrl.Unpin("files", DockCenter)
+	h.swap(basic.Zoom{Factor: 2, Child: h.widget()})
+	h.render()
+	from := wtest.Center(h.tab(t, "files").Rect)
+	at := geom.Offset{X: 600, Y: 400}
+	h.pointer(core.PointerMove, from)
+	h.pointer(core.PointerDown, from)
+	h.pointer(core.PointerMove, from.Add(geom.Offset{X: 20}))
+	h.pointer(core.PointerMove, at)
+	h.pointer(core.PointerUp, at)
+	if got := h.shape(); got != "[a b files*]" || len(h.ctrl.hidden) != 0 {
+		t.Fatalf("drop at the zoomed group's centre: got %s, hidden %v", got, hiddenShape(h.ctrl))
 	}
 }
 
