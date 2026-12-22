@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf16"
 
 	"github.com/bankai-tensei/gowaku/core"
@@ -214,4 +215,72 @@ func LetterKey(c byte) input.KeyCode {
 		return input.KeyCode(c)
 	}
 	return input.KeyNone
+}
+
+// RestoreFocusFrom gives the keyboard back to previous when the route of ctx
+// has left, unless the keyboard has moved on to something outside the route: a
+// dialog that opened while this one faded out has it, and previous must not take
+// it from there. Where nothing has the keyboard, or the route's own content
+// does, previous gets it.
+func RestoreFocusFrom(ctx core.BuildContext, previous core.FocusTarget) {
+	if previous == nil {
+		return
+	}
+	route := ctx.RenderObject()
+	if now := FocusOf(ctx); now != nil && route != nil {
+		inside := false
+		for ro := core.RenderObject(now); ro != nil; ro = ro.Parent() {
+			if ro == route {
+				inside = true
+				break
+			}
+		}
+		if !inside {
+			return
+		}
+	}
+	core.RestoreFocus(previous)
+}
+
+// leavingRoutes holds, for each dialog or sheet route that is fading out, what
+// it was to give the keyboard back to.
+var leavingRoutes = struct {
+	sync.Mutex
+	to map[core.RenderObject]core.FocusTarget
+}{to: map[core.RenderObject]core.FocusTarget{}}
+
+// RouteLeaving records that the route whose render object is ro has begun to
+// leave and will give the keyboard back to previous.
+func RouteLeaving(ro core.RenderObject, previous core.FocusTarget) {
+	if ro == nil || previous == nil {
+		return
+	}
+	leavingRoutes.Lock()
+	leavingRoutes.to[ro] = previous
+	leavingRoutes.Unlock()
+}
+
+// RouteGone forgets the route whose render object is ro.
+func RouteGone(ro core.RenderObject) {
+	if ro == nil {
+		return
+	}
+	leavingRoutes.Lock()
+	delete(leavingRoutes.to, ro)
+	leavingRoutes.Unlock()
+}
+
+// InheritFocus is what a route that takes the keyboard from previous is to
+// give it back to: previous itself, or, where previous lies inside a route that
+// is leaving, what that route was to give it back to, since previous goes with
+// the route.
+func InheritFocus(previous core.FocusTarget) core.FocusTarget {
+	leavingRoutes.Lock()
+	defer leavingRoutes.Unlock()
+	for ro := core.RenderObject(previous); previous != nil && ro != nil; ro = ro.Parent() {
+		if to, ok := leavingRoutes.to[ro]; ok {
+			return to
+		}
+	}
+	return previous
 }

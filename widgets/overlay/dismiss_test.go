@@ -11,6 +11,7 @@ import (
 	"github.com/bankai-tensei/gowaku/core"
 	"github.com/bankai-tensei/gowaku/geom"
 	"github.com/bankai-tensei/gowaku/input"
+	"github.com/bankai-tensei/gowaku/semantics"
 )
 
 // openDialog shows a Dialog with a Close button from the sheet rig. request
@@ -113,5 +114,45 @@ func TestSheet_OnDismissRequestDecides(t *testing.T) {
 		if asked != want {
 			t.Errorf("Persistent %v: OnDismissRequest ran %d times, want %d", persistent, asked, want)
 		}
+	}
+}
+
+// A dialog that opens while another fades out keeps the keyboard when the first is gone: what had it
+// before the first must not take it back.
+func TestDialog_NextDialogKeepsTheKeyboardWhenThePreviousOneLeaves(t *testing.T) {
+	r := newSheetRig(t, basic.MediaQueryData{Scale: 1})
+	root, _ := r.tree.SemanticsTree()
+	wtest.Tap(r.tree, wtest.Center(wtest.ByLabel(t, root, "開く").Rect))
+	wtest.Settled(t, r.tree, wtest.Screen, &r.now)
+	closeFirst := r.openDialog(nil)
+	(*closeFirst)()
+	// The second opens while the first is still leaving.
+	r.openDialog(nil)
+	wtest.Settled(t, r.tree, wtest.Screen, &r.now)
+	if r.sheet() == nil {
+		t.Fatal("the second dialog is not open")
+	}
+	r.tree.DispatchKey(core.KeyEvent{Key: input.KeyEscape})
+	wtest.Settled(t, r.tree, wtest.Screen, &r.now)
+	if r.sheet() != nil {
+		t.Error("Escape did not close the second dialog: the first one's leaving gave the keyboard back to the window")
+	}
+}
+
+// The keyboard goes back to what had it before the first dialog when the one that took over from it closes.
+func TestDialog_TakeOverReturnsTheKeyboardToWhatHadItBeforeTheFirst(t *testing.T) {
+	r := newSheetRig(t, basic.MediaQueryData{Scale: 1})
+	root, _ := r.tree.SemanticsTree()
+	wtest.Tap(r.tree, wtest.Center(wtest.ByLabel(t, root, "開く").Rect))
+	wtest.Settled(t, r.tree, wtest.Screen, &r.now)
+	closeFirst := r.openDialog(nil)
+	(*closeFirst)()
+	r.openDialog(nil)
+	wtest.Settled(t, r.tree, wtest.Screen, &r.now)
+	r.tree.DispatchKey(core.KeyEvent{Key: input.KeyEscape})
+	wtest.Settled(t, r.tree, wtest.Screen, &r.now)
+	root, _ = r.tree.SemanticsTree()
+	if n := wtest.ByLabel(t, root, "開く"); n.State&semantics.Focused == 0 {
+		t.Error("the button that had the keyboard before the first dialog does not have it after the second closes")
 	}
 }
