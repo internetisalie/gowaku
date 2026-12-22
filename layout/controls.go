@@ -131,10 +131,15 @@ type RenderSegmented struct {
 	Radius  float32
 	// Sink shrinks the plate, from 0 for none, under a press.
 	Sink float32
+	// Border, if it has any alpha, outlines the track with a line of one pixel.
+	Border geom.Color
 	// OnSelect receives the segment under a press, and OnPress the start and end
 	// of the press.
 	OnSelect func(i int)
 	OnPress  func(down bool)
+	// Skip, if set, says which segments take no press: a press on one does
+	// nothing.
+	Skip func(i int) bool
 
 	children []core.RenderObject
 	segment  float32
@@ -173,6 +178,10 @@ func (r *RenderSegmented) Layout(c Constraints) geom.Size {
 func (r *RenderSegmented) Paint(cv *paint.Canvas, off geom.Offset) {
 	sz := r.Size()
 	cv.DrawRRect(geom.RRectAll(geom.Rect{X: off.X, Y: off.Y, W: sz.W, H: sz.H}, r.Radius), paint.Paint{Color: r.Track})
+	if r.Border.A > 0 {
+		edge := geom.Rect{X: off.X + 0.5, Y: off.Y + 0.5, W: sz.W - 1, H: sz.H - 1}
+		cv.DrawRRect(geom.RRectAll(edge, r.Radius-0.5), paint.Paint{Stroke: &paint.Stroke{Width: 1, Color: r.Border}})
+	}
 	height := sz.H - 2*segmentInset
 	plate := geom.RRectAll(geom.Rect{
 		X: off.X + segmentInset + r.Plate*r.segment + r.segment*r.Sink/2,
@@ -200,8 +209,11 @@ func (r *RenderSegmented) HandlePointer(e *core.PointerEvent) {
 		if e.Button != input.ButtonPrimary {
 			return
 		}
-		i := int((e.Pos.X - segmentInset) / r.segment)
-		r.OnSelect(min(max(i, 0), len(r.children)-1))
+		i := min(max(int((e.Pos.X-segmentInset)/r.segment), 0), len(r.children)-1)
+		if r.Skip != nil && r.Skip(i) {
+			return
+		}
+		r.OnSelect(i)
 		r.press(true)
 		e.Handled = true
 	case core.PointerUp, core.PointerCancel:

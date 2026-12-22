@@ -318,11 +318,61 @@ func (p sliderPaint) UpdateRenderObject(ro core.RenderObject) {
 // takes the place of a row of radio buttons. Without OnChange it is disabled.
 type SegmentedControl struct {
 	core.StatefulBase
-	Options  []string
+	// Options are the labels of the segments. Segments, when it has any,
+	// replaces them.
+	Options []string
+	// Segments are the segments with more than a label: one may show an icon
+	// or be disabled.
+	Segments []Segment
 	Selected int
 	// Label describes the control to assistive technology.
 	Label    string
 	OnChange func(int)
+	// Tooltip, if set, wraps the segment that shows only an icon, so that its
+	// label can show on hover: pass func(label string, c core.Widget) core.Widget
+	// { return overlay.Tooltip{Message: label, Child: c} }. control cannot name
+	// overlay, which uses it.
+	Tooltip func(label string, child core.Widget) core.Widget
+	// Style overrides the colours and the type size of the control.
+	Style SegmentedStyle
+}
+
+// Segment is one choice of a SegmentedControl.
+type Segment struct {
+	// Label is the name of the segment to assistive technology and, without an
+	// Icon, what it shows.
+	Label string
+	// Icon, if set, is shown in place of Label.
+	Icon *paint.Path
+	// Disabled makes the segment take no press and no arrow key. The others
+	// stay usable.
+	Disabled bool
+}
+
+// SegmentedStyle changes how a SegmentedControl looks. A zero field keeps the
+// theme's.
+type SegmentedStyle struct {
+	// Track is the colour of the ground, and Plate that of the chosen segment.
+	Track, Plate geom.Color
+	// Border outlines the ground with a line of one pixel.
+	Border geom.Color
+	// KeepPlate draws the plate under the chosen segment of a control without
+	// OnChange, which otherwise shows it by its ink alone.
+	KeepPlate bool
+	// Small shows labels in the caption size and icons at 14.
+	Small bool
+}
+
+// segments returns the segments of w: Segments, or one per option.
+func (w SegmentedControl) segments() []Segment {
+	if len(w.Segments) > 0 {
+		return w.Segments
+	}
+	segs := make([]Segment, len(w.Options))
+	for i, o := range w.Options {
+		segs[i].Label = o
+	}
+	return segs
 }
 
 type segmentedState struct {
@@ -359,16 +409,22 @@ func (s *segmentedState) Dispose() {
 
 func (s *segmentedState) key(e *core.KeyEvent) bool {
 	w := s.Widget().(SegmentedControl)
-	next := w.Selected
+	segs := w.segments()
+	step := 0
 	switch e.Key {
 	case input.KeyLeft:
-		next--
+		step = -1
 	case input.KeyRight:
-		next++
+		step = 1
 	default:
 		return false
 	}
-	if next >= 0 && next < len(w.Options) {
+	// The next segment that is not disabled.
+	next := w.Selected + step
+	for next >= 0 && next < len(segs) && segs[next].Disabled {
+		next += step
+	}
+	if next >= 0 && next < len(segs) {
 		w.OnChange(next)
 	}
 	return true
@@ -381,47 +437,77 @@ func (s *segmentedState) Build(ctx core.BuildContext) core.Widget {
 	kit.ReportField(ctx, kit.FieldChoice)
 	c := &th.Color
 	enabled := w.OnChange != nil
-	labels := make([]core.Widget, len(w.Options))
-	for i, name := range w.Options {
-		style := kit.Colored(th.Text.Body, motion.LerpColor(c.Ink2, c.Ink, s.Hot.Get()))
+	segs := w.segments()
+	labels := make([]core.Widget, len(segs))
+	for i, seg := range segs {
+		off := !enabled || seg.Disabled
+		body, weight := th.Text.Body, th.Text.Control
+		if w.Style.Small {
+			body, weight = th.Text.Caption, th.Text.Caption
+		}
+		ink := motion.LerpColor(c.Ink2, c.Ink, s.Hot.Get())
 		switch {
-		case !enabled:
-			style = kit.Colored(th.Text.Body, c.Ink3)
+		case off:
+			ink = c.Ink3
 		case i == w.Selected:
-			style = kit.Colored(th.Text.Control, c.Ink)
+			ink, body = c.Ink, weight
 		}
 		var state semantics.State
 		if i == w.Selected {
 			state = semantics.Selected
 		}
-		if !enabled {
+		if off {
 			state |= semantics.Disabled
 		}
 		var pick func()
-		if enabled {
+		if !off {
 			pick = func() {
 				if w := s.Widget().(SegmentedControl); i != w.Selected {
 					w.OnChange(i)
 				}
 			}
 		}
-		labels[i] = interact.Semantics{Role: semantics.RoleRadio, Label: name, State: state, OnTap: pick, Child: basic.Text{Content: name, Style: style}}
+		var face core.Widget
+		if seg.Icon != nil {
+			size := float32(16)
+			if w.Style.Small {
+				size = 14
+			}
+			face = basic.Icon{Path: seg.Icon, Size: size, Color: ink}
+			if w.Tooltip != nil {
+				face = w.Tooltip(seg.Label, face)
+			}
+		} else {
+			face = basic.Text{Content: seg.Label, Style: kit.Colored(body, ink)}
+		}
+		labels[i] = interact.Semantics{Role: semantics.RoleRadio, Label: seg.Label, State: state, OnTap: pick, Child: face}
 	}
 	plate := c.Card
 	if th.Brightness == theme.BrightnessDark {
 		plate = c.Control
 	}
+	track := c.Fill
+	if w.Style.Track != (geom.Color{}) {
+		track = w.Style.Track
+	}
+	if w.Style.Plate != (geom.Color{}) {
+		plate = w.Style.Plate
+	}
 	body := segmentedPaint{
-		plate: s.plate.Value(), track: c.Fill, color: plate, shadows: th.Color.Shadows(theme.LiftKnob),
-		radius: th.Radius.Control, children: labels,
+		plate: s.plate.Value(), track: track, color: plate, shadows: th.Color.Shadows(theme.LiftKnob),
+		radius: th.Radius.Control, children: labels, border: w.Style.Border,
+		skip: func(i int) bool { return i >= 0 && i < len(segs) && segs[i].Disabled },
 		sink: plateSink * geom.Clamp32(s.Sink.Value(), 0, 1),
 	}
 	if !enabled {
-		body.color, body.shadows = c.Fill, nil
+		body.shadows = nil
+		if !w.Style.KeepPlate {
+			body.color = track
+		}
 	}
 	value := ""
-	if w.Selected >= 0 && w.Selected < len(w.Options) {
-		value = w.Options[w.Selected]
+	if w.Selected >= 0 && w.Selected < len(segs) {
+		value = segs[w.Selected].Label
 	}
 	if !enabled {
 		return interact.Semantics{Role: semantics.RoleRadioGroup, Label: w.Label, Value: value, State: semantics.Disabled, Child: body}
@@ -455,6 +541,8 @@ func (s *segmentedState) Build(ctx core.BuildContext) core.Widget {
 type segmentedPaint struct {
 	plate, radius, sink float32
 	track, color        geom.Color
+	border              geom.Color
+	skip                func(int) bool
 	shadows             []paint.BoxShadow
 	onSelect            func(int)
 	onPress             func(bool)
@@ -467,6 +555,7 @@ func (segmentedPaint) Key() core.Key { return nil }
 func (p segmentedPaint) apply(r *layout.RenderSegmented) {
 	r.Plate, r.Track, r.PlateColor, r.Shadows, r.Radius, r.Sink = p.plate, p.track, p.color, p.shadows, p.radius, p.sink
 	r.OnSelect, r.OnPress = p.onSelect, p.onPress
+	r.Border, r.Skip = p.border, p.skip
 }
 
 // CreateRenderObject implements core.RenderWidget.
