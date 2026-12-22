@@ -31,6 +31,11 @@ const (
 	tooltipGap      = theme.Space6
 	tooltipEdge     = theme.Space4
 	tooltipMaxWidth = 280
+	// tooltipPointerBelow and tooltipPointerAbove are how far a label at the
+	// pointer sits from it: its top this far below the pointer, or its bottom
+	// this far above it.
+	tooltipPointerBelow = 16
+	tooltipPointerAbove = 8
 )
 
 // Tooltip shows a short label for its child when the pointer rests on it for
@@ -54,6 +59,21 @@ type Tooltip struct {
 	// Beside places the label next to the child, centered on its height,
 	// instead of below it.
 	Beside bool
+	// Content, if set, is the body of the label in place of the text of
+	// Message: the label keeps its frame, drawn without padding, so Content
+	// brings its own. Message stays the description assistive technology gets,
+	// and a Tooltip with Content shows even when Message is empty.
+	Content core.Widget
+	// MaxWidth is the widest the label gets, within the window. Zero means 280.
+	MaxWidth float32
+	// AtPointer places the label at the pointer, with its left edge there and
+	// its top a little below it, or above it where there is no room below,
+	// instead of by the child. It follows the pointer only: the keyboard
+	// reaching the child does not show it, and it does not move once shown.
+	// It always waits the whole delay, also just after another tooltip: the
+	// warm start suits a row of buttons, and would make a large label jump to
+	// every row of a list.
+	AtPointer bool
 }
 
 // tooltipWarmth is what the tooltips of a window share, to know whether one
@@ -92,9 +112,12 @@ type tooltipState struct {
 	bubble *tooltipBubbleState
 	// anchor is the box of the child in the overlay when the label opened,
 	// and message the text of the last build, which outlives the State.
-	anchor  geom.Rect
-	message string
-	beside  bool
+	anchor    geom.Rect
+	message   string
+	beside    bool
+	content   core.Widget
+	maxWidth  float32
+	atPointer bool
 }
 
 // CreateState implements core.StatefulWidget.
@@ -129,6 +152,7 @@ func (s *tooltipState) Build(ctx core.BuildContext) core.Widget {
 		s.overlay = o
 	}
 	s.message, s.beside = t.Message, t.Beside
+	s.content, s.maxWidth, s.atPointer = t.Content, t.MaxWidth, t.AtPointer
 	return tooltipTarget{
 		ref:      &s.target,
 		message:  t.Message,
@@ -165,6 +189,8 @@ func (s *tooltipState) press() {
 // child the focus is a press, and the keyboard is anything else.
 func (s *tooltipState) focus(within, keyboard bool) {
 	switch {
+	case within && keyboard && s.atPointer:
+		// A label at the pointer answers to the pointer alone.
 	case within && keyboard:
 		s.focused, s.muted, s.waiting = true, false, false
 		s.show()
@@ -202,7 +228,7 @@ func (s *tooltipState) tick(now time.Duration) {
 	if s.waiting {
 		if !s.armed {
 			s.armed, s.wake = true, now+tooltipDelay
-			if w.warm(now) {
+			if w.warm(now) && !s.atPointer {
 				s.wake = now
 			}
 		}
@@ -221,15 +247,17 @@ func (s *tooltipState) show() {
 	if s.shown || s.gone || s.overlay == nil || s.target == nil || !s.target.Attached() {
 		return
 	}
-	if s.message == "" {
+	if s.message == "" && s.content == nil {
 		return
 	}
 	s.shown = true
 	s.overlay.tooltips.open++
-	s.anchor = kit.GlobalRect(s.target)
-	if ro := s.overlay.Context().RenderObject(); ro != nil {
-		o := core.LocalToGlobal(ro, geom.Offset{})
-		s.anchor.X, s.anchor.Y = s.anchor.X-o.X, s.anchor.Y-o.Y
+	ro := s.overlay.Context().RenderObject()
+	if s.atPointer {
+		at := kit.OverlayPoint(ro, core.LocalToGlobal(s.target, s.target.pointer))
+		s.anchor = geom.Rect{X: at.X, Y: at.Y}
+	} else {
+		s.anchor = kit.OverlayRect(ro, kit.GlobalRect(s.target))
 	}
 	if s.bubble != nil {
 		s.bubble.open()
@@ -331,21 +359,31 @@ func (s *tooltipBubbleState) reap(time.Duration) {
 // Build implements core.State.
 func (s *tooltipBubbleState) Build(ctx core.BuildContext) core.Widget {
 	th := basic.ThemeOf(ctx)
-	message := s.owner.message
-	if message == "" {
+	message, content := s.owner.message, s.owner.content
+	if message == "" && content == nil {
 		return basic.SizedBox{}
 	}
-	return tooltipPlace{anchor: s.owner.anchor, beside: s.owner.beside, child: basic.Opacity{
-		Opacity: geom.Clamp32(s.controller.Value(), 0, 1),
-		Child: tooltipLabel{message: message, child: basic.Container{
-			Color:   th.Color.Raised,
-			Radius:  th.Radius.Control,
-			Border:  paint.Stroke{Width: 1, Color: th.Color.Hair},
-			Shadows: th.Color.Shadows(theme.LiftKnob),
-			Padding: geom.Insets{Left: theme.Space8, Right: theme.Space8, Top: theme.Space4, Bottom: theme.Space4},
-			Child:   basic.Text{Content: message, Style: kit.Colored(th.Text.Caption, th.Color.Ink)},
-		}},
-	}}
+	padding := geom.Insets{Left: theme.Space8, Right: theme.Space8, Top: theme.Space4, Bottom: theme.Space4}
+	var body core.Widget
+	if content != nil {
+		padding, body = geom.Insets{}, content
+	} else {
+		body = basic.Text{Content: message, Style: kit.Colored(th.Text.Caption, th.Color.Ink)}
+	}
+	return tooltipPlace{
+		anchor: s.owner.anchor, beside: s.owner.beside, atPointer: s.owner.atPointer, maxWidth: s.owner.maxWidth,
+		child: basic.Opacity{
+			Opacity: geom.Clamp32(s.controller.Value(), 0, 1),
+			Child: tooltipLabel{message: message, content: content != nil, child: basic.Container{
+				Color:   th.Color.Raised,
+				Radius:  th.Radius.Control,
+				Border:  paint.Stroke{Width: 1, Color: th.Color.Hair},
+				Shadows: th.Color.Shadows(theme.LiftKnob),
+				Padding: padding,
+				Child:   body,
+			}},
+		},
+	}
 }
 
 // tooltipTarget is the widget of renderTooltipTarget.
@@ -388,7 +426,13 @@ type renderTooltipTarget struct {
 	onPress  func()
 	onFocus  func(within, keyboard bool)
 	onEscape func() bool
+	// pointer is where the pointer last was over the object, in its own
+	// coordinates.
+	pointer geom.Offset
 }
+
+// HandleHoverMove implements core.HoverMoveTarget.
+func (r *renderTooltipTarget) HandleHoverMove(pos geom.Offset) { r.pointer = pos }
 
 // HitTest implements core.RenderObject. The object goes on the path before its
 // child, so that it sees the presses the child takes; it never takes one.
@@ -433,9 +477,11 @@ func (r *renderTooltipTarget) Semantics(sb *core.SemanticsBuilder) {
 
 // tooltipPlace is the widget of renderTooltipPlace.
 type tooltipPlace struct {
-	anchor geom.Rect
-	beside bool
-	child  core.Widget
+	anchor    geom.Rect
+	beside    bool
+	atPointer bool
+	maxWidth  float32
+	child     core.Widget
 }
 
 // Key implements core.Widget.
@@ -443,14 +489,14 @@ func (tooltipPlace) Key() core.Key { return nil }
 
 // CreateRenderObject implements core.RenderWidget.
 func (p tooltipPlace) CreateRenderObject() core.RenderObject {
-	return &renderTooltipPlace{anchor: p.anchor, beside: p.beside}
+	return &renderTooltipPlace{anchor: p.anchor, beside: p.beside, atPointer: p.atPointer, maxWidth: p.maxWidth}
 }
 
 // UpdateRenderObject implements core.RenderWidget.
 func (p tooltipPlace) UpdateRenderObject(ro core.RenderObject) {
 	r := ro.(*renderTooltipPlace)
-	if r.anchor != p.anchor || r.beside != p.beside {
-		r.anchor, r.beside = p.anchor, p.beside
+	if r.anchor != p.anchor || r.beside != p.beside || r.atPointer != p.atPointer || r.maxWidth != p.maxWidth {
+		r.anchor, r.beside, r.atPointer, r.maxWidth = p.anchor, p.beside, p.atPointer, p.maxWidth
 		r.MarkNeedsLayout()
 	}
 }
@@ -461,11 +507,16 @@ func (p tooltipPlace) ChildWidget() core.Widget { return p.child }
 // renderTooltipPlace fills the overlay and centers its child below anchor, or
 // above it when there is no room below, inside the window. Beside, it puts the
 // child to the right of anchor, or to the left when there is no room on the
-// right, centered on the height of anchor. The pointer goes through it.
+// right, centered on the height of anchor. At the pointer, anchor is the point
+// of the pointer: the child's left edge is there and its top tooltipPointerBelow
+// under it, or its bottom tooltipPointerAbove over it where there is no room
+// below. The pointer goes through it.
 type renderTooltipPlace struct {
 	layout.RenderProxy
-	anchor geom.Rect
-	beside bool
+	anchor    geom.Rect
+	beside    bool
+	atPointer bool
+	maxWidth  float32
 }
 
 // Layout implements core.RenderObject.
@@ -475,21 +526,32 @@ func (r *renderTooltipPlace) Layout(c layout.Constraints) geom.Size {
 	if child == nil {
 		return sz
 	}
+	limit := float32(tooltipMaxWidth)
+	if r.maxWidth > 0 {
+		limit = r.maxWidth
+	}
 	room := geom.Constraints{
-		MaxW: max(min(tooltipMaxWidth, sz.W-2*tooltipEdge), 0),
+		MaxW: max(min(limit, sz.W-2*tooltipEdge), 0),
 		MaxH: max(sz.H-2*tooltipEdge, 0),
 	}
 	csz := core.LayoutChild(child, room)
 	a := r.anchor
 	x := a.X + (a.W-csz.W)/2
 	y := a.Y + a.H + tooltipGap
-	if r.beside {
+	switch {
+	case r.atPointer:
+		x = a.X
+		y = a.Y + tooltipPointerBelow
+		if y+csz.H > sz.H-tooltipEdge {
+			y = a.Y - tooltipPointerAbove - csz.H
+		}
+	case r.beside:
 		x = a.X + a.W + tooltipGap
 		if x+csz.W > sz.W-tooltipEdge && a.X-tooltipGap-csz.W >= tooltipEdge {
 			x = a.X - tooltipGap - csz.W
 		}
 		y = a.Y + (a.H-csz.H)/2
-	} else if y+csz.H > sz.H-tooltipEdge && a.Y-tooltipGap-csz.H >= tooltipEdge {
+	case y+csz.H > sz.H-tooltipEdge && a.Y-tooltipGap-csz.H >= tooltipEdge:
 		y = a.Y - tooltipGap - csz.H
 	}
 	x = geom.Clamp32(x, tooltipEdge, max(sz.W-tooltipEdge-csz.W, tooltipEdge))
@@ -505,6 +567,9 @@ func (r *renderTooltipPlace) HitTest(geom.Offset, *core.HitTestResult) bool { re
 // tooltipLabel is the widget of renderTooltipLabel.
 type tooltipLabel struct {
 	message string
+	// content says that the label's child is a Content, whose own semantics
+	// stay in the tree.
+	content bool
 	child   core.Widget
 }
 
@@ -513,26 +578,32 @@ func (tooltipLabel) Key() core.Key { return nil }
 
 // CreateRenderObject implements core.RenderWidget.
 func (l tooltipLabel) CreateRenderObject() core.RenderObject {
-	return &renderTooltipLabel{message: l.message}
+	return &renderTooltipLabel{message: l.message, content: l.content}
 }
 
 // UpdateRenderObject implements core.RenderWidget.
 func (l tooltipLabel) UpdateRenderObject(ro core.RenderObject) {
-	ro.(*renderTooltipLabel).message = l.message
+	r := ro.(*renderTooltipLabel)
+	r.message, r.content = l.message, l.content
 }
 
 // ChildWidget implements core.SingleChildWidget.
 func (l tooltipLabel) ChildWidget() core.Widget { return l.child }
 
 // renderTooltipLabel is the tooltip node of the label. It speaks for the text
-// inside, which would otherwise be read a second time.
+// inside, which would otherwise be read a second time; a Content speaks for
+// itself.
 type renderTooltipLabel struct {
 	layout.RenderProxy
 	message string
+	content bool
 }
 
 // Semantics implements core.RenderObject.
 func (r *renderTooltipLabel) Semantics(sb *core.SemanticsBuilder) {
 	sb.Open(semantics.Node{Role: semantics.RoleTooltip, Label: r.message}, r.Size())
+	if c := r.ChildAt(0); r.content && c != nil {
+		sb.Visit(c)
+	}
 	sb.Close()
 }

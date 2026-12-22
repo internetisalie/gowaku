@@ -118,11 +118,7 @@ func openMenu(ctx core.BuildContext, items []MenuItem, anchor geom.Rect, side la
 
 // toOverlay turns a rectangle in the window into one in the overlay.
 func (s *menuSession) toOverlay(r geom.Rect) geom.Rect {
-	if ro := s.overlay.Context().RenderObject(); ro != nil {
-		o := core.LocalToGlobal(ro, geom.Offset{})
-		r.X, r.Y = r.X-o.X, r.Y-o.Y
-	}
-	return r
+	return kit.OverlayRect(s.overlay.Context().RenderObject(), r)
 }
 
 // push opens a panel of items on top of the others.

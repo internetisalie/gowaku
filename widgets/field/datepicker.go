@@ -115,11 +115,7 @@ func (s *datePickerState) open() {
 		return
 	}
 	overlay := overlayw.Of(s.Context())
-	anchor := kit.GlobalRect(s.field)
-	if ro := overlay.Context().RenderObject(); ro != nil {
-		o := core.LocalToGlobal(ro, geom.Offset{})
-		anchor.X, anchor.Y = anchor.X-o.X, anchor.Y-o.Y
-	}
+	anchor := kit.OverlayRect(overlay.Context().RenderObject(), kit.GlobalRect(s.field))
 	s.entry = overlay.InsertFrom(s.Context(), func() core.Widget { return s.popover(anchor) })
 	kit.Rebuild(&s.StateBase)
 }

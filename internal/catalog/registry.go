@@ -536,6 +536,11 @@ func Entries() []Entry {
 			EN: "Paints its child scaled around `Origin`: the cheap zoom of a transition.",
 		},
 		{
+			Name: "basic.Zoom", Category: "effects", Scene: sceneBasicZoom,
+			JA: "子を `Factor` 倍の大きさで描く。子は 1/`Factor` の大きさのウィンドウに配置され、`MediaQuery` もその大きさを返す。子の中のオーバーレイもこの倍率で描かれる。",
+			EN: "Draws its child at `Factor` times its size. The child is laid out in a window 1/`Factor` the size, and its `MediaQuery` says so; an `Overlay` inside it draws menus, tooltips and dialogs at the same scale.",
+		},
+		{
 			Name: "control.CustomPaint", Category: "effects", Scene: sceneControlCustomPaint,
 			JA: "`layout.Painter` で自由に描画する。グラフやメーターなどに使う。",
 			EN: "Paints with a `layout.Painter`, for charts, meters and other shapes no widget offers.",

@@ -8,7 +8,7 @@
 
 > 例に出てくる小文字の関数（`themed`、`colored`、`tile`、`squareIcon` などの図形）は、[internal/catalog/helpers.go](../../../internal/catalog/helpers.go) にある小さな補助関数である。`themed` は `basic.ThemeOf(ctx)` を読み取る `basic.Builder`。例の `core.Widget` と `core.BuildContext` は、`gowaku.Widget` と `gowaku.BuildContext` と同じ型である。
 
-[basic.Opacity](#basicopacity) · [basic.Blend](#basicblend) · [basic.BackdropFilter](#basicbackdropfilter) · [basic.ImageFiltered](#basicimagefiltered) · [basic.ShaderMask](#basicshadermask) · [basic.Transform](#basictransform) · [basic.Translate](#basictranslate) · [basic.ClipRRect](#basiccliprrect) · [basic.Scale](#basicscale) · [control.CustomPaint](#controlcustompaint) · [basic.RepaintBoundary](#basicrepaintboundary) · [interact.FocusRing](#interactfocusring)
+[basic.Opacity](#basicopacity) · [basic.Blend](#basicblend) · [basic.BackdropFilter](#basicbackdropfilter) · [basic.ImageFiltered](#basicimagefiltered) · [basic.ShaderMask](#basicshadermask) · [basic.Transform](#basictransform) · [basic.Translate](#basictranslate) · [basic.ClipRRect](#basiccliprrect) · [basic.Scale](#basicscale) · [basic.Zoom](#basiczoom) · [control.CustomPaint](#controlcustompaint) · [basic.RepaintBoundary](#basicrepaintboundary) · [interact.FocusRing](#interactfocusring)
 
 ## basic.Opacity
 
@@ -202,6 +202,26 @@ basic.Row{Size: layout.MainMin, Spacing: theme.Space24, Children: []core.Widget{
 ```
 
 API: [`basic.Scale`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/basic#Scale)
+
+## basic.Zoom
+
+子を `Factor` 倍の大きさで描く。子は 1/`Factor` の大きさのウィンドウに配置され、`MediaQuery` もその大きさを返す。子の中のオーバーレイもこの倍率で描かれる。
+
+パッケージ: [`github.com/bankai-tensei/gowaku/widgets/basic`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/basic)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../img/basic-zoom-dark.png">
+  <img src="../img/basic-zoom-light.png" alt="basic.Zoom" width="256">
+</picture>
+
+```go
+basic.Row{Size: layout.MainMin, Spacing: theme.Space24, Children: []core.Widget{
+	tile("1.0", 80, 48),
+	basic.Zoom{Factor: 1.5, Child: tile("1.5", 80, 48)},
+}}
+```
+
+API: [`basic.Zoom`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/basic#Zoom)
 
 ## control.CustomPaint
 

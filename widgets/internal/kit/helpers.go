@@ -153,13 +153,35 @@ func FirstFocusable(ro core.RenderObject) core.FocusTarget {
 }
 
 // OverlayRect turns a rectangle in the window into one in the overlay whose
-// render object is overlay.
+// render object is overlay, through the overlay's own coordinates: both corners
+// go through core.GlobalToLocal, so that an overlay inside a scaled space gets
+// a rectangle in its own scale. In an unscaled space this is a move by the
+// overlay's offset.
 func OverlayRect(overlay core.RenderObject, r geom.Rect) geom.Rect {
-	if overlay != nil {
-		at := core.LocalToGlobal(overlay, geom.Offset{})
-		r.X, r.Y = r.X-at.X, r.Y-at.Y
+	if overlay == nil {
+		return r
 	}
-	return r
+	lo, ok := core.GlobalToLocal(overlay, geom.Offset{X: r.X, Y: r.Y})
+	if !ok {
+		return r
+	}
+	hi, ok := core.GlobalToLocal(overlay, geom.Offset{X: r.X + r.W, Y: r.Y + r.H})
+	if !ok {
+		return r
+	}
+	return geom.Rect{X: min(lo.X, hi.X), Y: min(lo.Y, hi.Y), W: max(lo.X, hi.X) - min(lo.X, hi.X), H: max(lo.Y, hi.Y) - min(lo.Y, hi.Y)}
+}
+
+// OverlayPoint turns a point in the window into one in the overlay whose render
+// object is overlay.
+func OverlayPoint(overlay core.RenderObject, p geom.Offset) geom.Offset {
+	if overlay == nil {
+		return p
+	}
+	if q, ok := core.GlobalToLocal(overlay, p); ok {
+		return q
+	}
+	return p
 }
 
 // PopupRows returns how many rows of a list of choices fit beside anchor in
