@@ -285,8 +285,8 @@ func Entries() []Entry {
 		{
 			Name: "overlay.Dialog", Category: "feedback", Scene: sceneOverlayDialog, Act: click(semantics.RoleButton, "Delete", 0, primary),
 			Width: 520, Height: 260,
-			JA: "作業を中断して応答を求めるカード。`ShowDialog` で表示し、フォーカスはダイアログの中に閉じ込められる。`Glass` を指定すると背景をぼかす。",
-			EN: "A card that stops the work for an answer. Show it with `ShowDialog`; the focus stays inside. `Glass` blurs what is behind.",
+			JA: "作業を中断して応答を求めるカード。`ShowDialog` で表示し、フォーカスはダイアログの中に閉じ込められる。`Glass` を指定すると背景をぼかす。幅は 560 までで、`Wide` を指定するとそれより広くできる。",
+			EN: "A card that stops the work for an answer. Show it with `ShowDialog`; the focus stays inside. `Glass` blurs what is behind. It is at most 560 wide unless `Wide` is set.",
 		},
 		{
 			Name: "overlay.Sheet", Also: []string{"overlay.SheetEdge"}, Category: "feedback", Scene: sceneOverlaySheet,

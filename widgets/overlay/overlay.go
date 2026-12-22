@@ -390,6 +390,9 @@ func (s *dialogRouteState) Build(ctx core.BuildContext) core.Widget {
 type Dialog struct {
 	core.StatelessBase
 	Title string
+	// Label names the dialog to a screen reader when it has no Title, as when
+	// Content draws a header of its own.
+	Label string
 	// Message is what the dialog says, and Content whatever else it shows.
 	Message string
 	Content core.Widget
@@ -397,6 +400,10 @@ type Dialog struct {
 	Actions []core.Widget
 	// Width is the width of the dialog, between 280 and 560. Zero selects 340.
 	Width float32
+	// Wide lets Width go past 560, for a dialog that holds a list beside its
+	// details, a table or a preview rather than text to read. The dialog stays
+	// inside the window.
+	Wide bool
 	// Glass makes the card translucent over a blur of what lies behind it:
 	// the Glass color of the theme over a backdrop blur of 20 logical pixels.
 	// The default is the opaque Raised card. See docs/ADR/0044-drawing-extensions.md.
@@ -442,8 +449,16 @@ func (d Dialog) Build(ctx core.BuildContext) core.Widget {
 	if width <= 0 {
 		width = dialogWidth
 	}
+	width = max(width, dialogMinWidth)
+	if !d.Wide {
+		width = min(width, dialogMaxWidth)
+	}
+	name := d.Title
+	if name == "" {
+		name = d.Label
+	}
 	card := basic.Container{
-		Width:   geom.Clamp32(width, dialogMinWidth, dialogMaxWidth),
+		Width:   width,
 		Color:   th.Color.Raised,
 		Radius:  th.Radius.Dialog,
 		Border:  paint.Stroke{Width: 1, Color: th.Color.Hair},
@@ -456,5 +471,5 @@ func (d Dialog) Build(ctx core.BuildContext) core.Widget {
 		card.Color = th.Color.Glass
 		body = basic.BackdropFilter{Sigma: dialogGlassBlur, Radius: th.Radius.Dialog, Child: card}
 	}
-	return interact.Semantics{Role: semantics.RoleDialog, Label: d.Title, Hint: d.Message, Child: body}
+	return interact.Semantics{Role: semantics.RoleDialog, Label: name, Hint: d.Message, Child: body}
 }
