@@ -22,7 +22,7 @@ func TestCheckbox_HideLabelKeepsAccessibleName(t *testing.T) {
 	tt := gowakutest.New(t, basic.Align{Alignment: layout.AlignTopLeft, Child: box}, gowakutest.Options{})
 	n, ok := tt.FindRole(semantics.RoleCheckbox, box.Label)
 	if !ok || n.Rect.W != n.Rect.H || n.Rect.W == 0 {
-		t.Fatalf("want a labelled square checkbox:\n%s", tt.Dump())
+		t.Fatalf("want a labeled square checkbox:\n%s", tt.Dump())
 	}
 	if _, drawn := tt.FindRole(semantics.RoleText, box.Label); drawn {
 		t.Error("the hidden label was drawn")

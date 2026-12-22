@@ -530,7 +530,7 @@ func TestDockLayout_DragFromZoomedStrip(t *testing.T) {
 	h.pointer(core.PointerMove, at)
 	h.pointer(core.PointerUp, at)
 	if got := h.shape(); got != "[a b files*]" || len(h.ctrl.hidden) != 0 {
-		t.Fatalf("drop at the zoomed group's centre: got %s, hidden %v", got, hiddenShape(h.ctrl))
+		t.Fatalf("drop at the zoomed group's center: got %s, hidden %v", got, hiddenShape(h.ctrl))
 	}
 }
 
