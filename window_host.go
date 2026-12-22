@@ -164,3 +164,11 @@ func (w *window) nativeMenuItems(menu []core.NativeMenuItem) []platform.MenuItem
 	}
 	return items
 }
+
+// ClipboardReader implements platform.ClipboardBytes, for ReadClipboardBytes.
+func (h windowHost) ClipboardReader(mime string, limit int) func() ([]byte, error) {
+	if native, ok := h.w.native.(platform.ClipboardBytes); ok {
+		return native.ClipboardReader(mime, limit)
+	}
+	return func() ([]byte, error) { return nil, platform.ErrClipboardUnavailable }
+}

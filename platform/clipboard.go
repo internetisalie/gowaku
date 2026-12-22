@@ -1,6 +1,9 @@
 package platform
 
-import "image"
+import (
+	"errors"
+	"image"
+)
 
 // ClipboardKinds is a set of the kinds of data on the clipboard.
 type ClipboardKinds uint8
@@ -55,4 +58,28 @@ type Clipboard interface {
 	// WriteClipboard replaces the clipboard with every kind that c holds, so
 	// that each program takes the form it understands.
 	WriteClipboard(c ClipboardContent)
+}
+
+// The ways reading one type of the clipboard fails.
+var (
+	// ErrClipboardEmpty means that the clipboard holds no data of the type, or
+	// its owner refused to hand it over.
+	ErrClipboardEmpty = errors.New("gowaku: the clipboard holds no data of that type")
+	// ErrClipboardTooLarge means that the data is larger than the limit.
+	ErrClipboardTooLarge = errors.New("gowaku: the clipboard data is larger than the limit")
+	// ErrClipboardTimeout means that the owner stopped answering.
+	ErrClipboardTimeout = errors.New("gowaku: the owner of the clipboard did not answer in time")
+	// ErrClipboardUnavailable means that there is no way to read the clipboard.
+	ErrClipboardUnavailable = errors.New("gowaku: the clipboard cannot be read")
+)
+
+// ClipboardBytes reads the data of one MIME type of the clipboard without
+// holding the UI goroutine.
+type ClipboardBytes interface {
+	// ClipboardReader is called on the UI goroutine. It returns a function that
+	// fetches the data of mime, at most limit bytes, and that may run on any
+	// goroutine, for as long as the owner takes to answer. Where the OS has no
+	// way to wait off the UI goroutine, the data is read here and the function
+	// only returns it.
+	ClipboardReader(mime string, limit int) func() ([]byte, error)
 }

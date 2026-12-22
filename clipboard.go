@@ -77,3 +77,54 @@ func WriteClipboard(ctx BuildContext, c ClipboardContent) {
 	}
 	h.SetClipboardText(c.Text)
 }
+
+// The ways ReadClipboardBytes fails, for errors.Is.
+var (
+	// ErrClipboardEmpty: the clipboard holds no data of the type, or its owner
+	// refused to hand it over.
+	ErrClipboardEmpty = platform.ErrClipboardEmpty
+	// ErrClipboardTooLarge: the data is larger than the limit. Nothing past
+	// the limit is kept.
+	ErrClipboardTooLarge = platform.ErrClipboardTooLarge
+	// ErrClipboardTimeout: the owner stopped answering.
+	ErrClipboardTimeout = platform.ErrClipboardTimeout
+	// ErrClipboardUnavailable: this window has no way to read the clipboard.
+	ErrClipboardUnavailable = platform.ErrClipboardUnavailable
+)
+
+// ReadClipboardBytes reads the data of one type of the clipboard, as the bytes
+// that its owner hands over, and calls done with them on the UI goroutine. The
+// UI goroutine is not held while the owner answers, so a slow owner or a large
+// image does not freeze the window. At most limit bytes are kept: more ends
+// the read with ErrClipboardTooLarge. A type that is not there gives
+// ErrClipboardEmpty. mime is a MIME type such as "image/png"; for text,
+// "text/plain;charset=utf-8". It must be called on the UI goroutine, outside a
+// Build, and done runs after it returns, never inside it.
+//
+// On Wayland and X11 the wait is off the UI goroutine: Wayland reads a pipe
+// and X11 asks the owner over a connection of its own, as xclip does, and an
+// owner that stops answering for two seconds ends the read with
+// ErrClipboardTimeout. On macOS and Windows the system hands the data over
+// synchronously, so it is read before this returns, with no limit on the wait;
+// done still runs after the return, with the data. A host that does not
+// implement the read, as a window of another toolkit, gives
+// ErrClipboardUnavailable.
+//
+//	gowaku.ReadClipboardBytes(ctx, "image/png", 8<<20, func(data []byte, err error) { ... })
+func ReadClipboardBytes(ctx BuildContext, mime string, limit int, done func(data []byte, err error)) {
+	var read func() ([]byte, error)
+	if c, ok := ctx.Host().(platform.ClipboardBytes); ok {
+		read = c.ClipboardReader(mime, limit)
+	} else {
+		read = func() ([]byte, error) { return nil, ErrClipboardUnavailable }
+	}
+	post := Post
+	if h, ok := ctx.Host().(interface{ PostUI(func()) }); ok {
+		// A test host runs it at the next frame, which Post does not outside Run.
+		post = h.PostUI
+	}
+	go func() {
+		data, err := read()
+		post(func() { done(data, err) })
+	}()
+}

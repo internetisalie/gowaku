@@ -2,6 +2,7 @@ package wayland
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -293,3 +294,86 @@ func (w *Window) ReadClipboard(kinds platform.ClipboardKinds) platform.Clipboard
 
 // WriteClipboard implements platform.Clipboard.
 func (w *Window) WriteClipboard(c platform.ClipboardContent) { w.p.seat.clipboard.set(c) }
+
+// ClipboardReader implements platform.ClipboardBytes. The request for the data
+// goes to the owner from here, on the UI goroutine, which owns the connection;
+// the returned function only reads the pipe that the owner writes to.
+func (w *Window) ClipboardReader(mime string, limit int) func() ([]byte, error) {
+	cb := w.p.seat.clipboard
+	fail := func(err error) func() ([]byte, error) {
+		return func() ([]byte, error) { return nil, err }
+	}
+	if cb.source != 0 {
+		for _, o := range cb.encoded {
+			if o.Type == mime {
+				if len(o.Data) > limit {
+					return fail(platform.ErrClipboardTooLarge)
+				}
+				return func() ([]byte, error) { return o.Data, nil }
+			}
+		}
+		return fail(platform.ErrClipboardEmpty)
+	}
+	o := cb.selection
+	if o == nil || !slices.Contains(o.types, mime) {
+		return fail(platform.ErrClipboardEmpty)
+	}
+	var pipe [2]int
+	if err := unix.Pipe2(pipe[:], unix.O_CLOEXEC); err != nil {
+		return fail(platform.ErrClipboardUnavailable)
+	}
+	c := cb.p.c
+	o.proxy.receive(c, mime, int32(pipe[1]))
+	c.hot(c.lib.flush, c.display)
+	// libwayland sent a copy of the descriptor.
+	_ = unix.Close(pipe[1]) //nolint:errcheck // nothing to do about it
+	fd := pipe[0]
+	return func() ([]byte, error) {
+		defer unix.Close(fd) //nolint:errcheck // nothing to do about it
+		return readLimited(fd, limit)
+	}
+}
+
+// readLimited reads fd until its end, at most limit bytes. The owner may stay
+// silent for clipboardIdle between pieces.
+func readLimited(fd, limit int) ([]byte, error) {
+	var out []byte
+	var buf [1 << 16]byte
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+	deadline := time.Now().Add(clipboardIdle)
+	for {
+		ms := int(time.Until(deadline) / time.Millisecond)
+		if ms <= 0 {
+			return nil, platform.ErrClipboardTimeout
+		}
+		n, err := unix.Poll(fds, ms)
+		if err != nil && !errors.Is(err, unix.EINTR) {
+			return nil, platform.ErrClipboardUnavailable
+		}
+		if err != nil || n <= 0 {
+			// Interrupted, or nothing ready yet: the deadline decides.
+			continue
+		}
+		r, err := unix.Read(fd, buf[:])
+		if r > 0 {
+			if len(out)+r > limit {
+				return nil, platform.ErrClipboardTooLarge
+			}
+			out = append(out, buf[:r]...)
+			deadline = time.Now().Add(clipboardIdle)
+		}
+		if r == 0 {
+			if len(out) == 0 {
+				return nil, platform.ErrClipboardEmpty
+			}
+			return out, nil
+		}
+		if err != nil && !errors.Is(err, unix.EINTR) && !errors.Is(err, unix.EAGAIN) {
+			return nil, platform.ErrClipboardUnavailable
+		}
+	}
+}
+
+// clipboardIdle is how long the owner may stay silent before the first byte
+// and between pieces, when the read is off the UI goroutine.
+const clipboardIdle = 2 * time.Second
