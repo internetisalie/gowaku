@@ -8,11 +8,11 @@ Controls that do something when pressed. One `control.Button` covers every butto
 
 > The lower-case functions in the examples (`themed`, `colored`, `tile`, and shapes such as `squareIcon`) are small helpers in [internal/catalog/helpers.go](../../../internal/catalog/helpers.go); `themed` is a `basic.Builder` that reads `basic.ThemeOf(ctx)`. `core.Widget` and `core.BuildContext` in the examples are the same types as `gowaku.Widget` and `gowaku.BuildContext`.
 
-[control.Button](#controlbutton) · [interact.Pressable](#interactpressable) · [control.Link](#controllink)
+[control.Button](#controlbutton) · [interact.Pressable](#interactpressable) · [control.Link](#controllink) · [overlay.SplitButton](#overlaysplitbutton)
 
 ## control.Button
 
-Runs `OnPress` when pressed. `Style` picks normal, primary, quiet or danger, and `Size` the height. Without `OnPress` it is disabled.
+Runs `OnPress` when pressed. `Style` picks normal, primary, quiet or danger, and `Size` the height. Without `OnPress` it is disabled. `Autofocus` gives it the keyboard when it first appears, also in a dialog.
 
 Package: [`github.com/bankai-tensei/gowaku/widgets/control`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/control)
 
@@ -94,3 +94,29 @@ control.Link{Label: "Disabled without OnPress"},
 ```
 
 API: [`control.Link`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/control#Link)
+
+## overlay.SplitButton
+
+A button with a chevron that opens a menu below it. The button does the usual thing at once, and the menu holds its variants or settings in `Items`. Without `OnPress` only the button is disabled, and without `Items` only the chevron.
+
+Package: [`github.com/bankai-tensei/gowaku/widgets/overlay`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/overlay)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../img/overlay-splitbutton-dark.png">
+  <img src="../img/overlay-splitbutton-light.png" alt="overlay.SplitButton" width="273">
+</picture>
+
+```go
+save := func() {}
+return overlay.SplitButton{
+	Label: "Save", Style: control.ButtonPrimary, OnPress: save, MenuLabel: "Save options",
+	Items: []overlay.MenuItem{
+		{Action: interact.Action{Label: "Save As…", OnInvoke: save}},
+		{Action: interact.Action{Label: "Save a Copy", OnInvoke: save}},
+		{Separator: true},
+		{Action: interact.Action{Label: "Save Automatically", Checkable: true, Checked: true, OnInvoke: save}},
+	},
+}
+```
+
+API: [`overlay.SplitButton`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/overlay#SplitButton)

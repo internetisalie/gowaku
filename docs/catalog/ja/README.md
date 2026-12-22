@@ -4,7 +4,7 @@
 
 [English](../en/README.md) · [検索できるサイト](https://bankai-tensei.github.io/gowaku/ja/catalog/)
 
-gowaku の公開ウィジェット 119 項目を分類ごとに並べる。画像は `gpu/soft`（CPU レンダラ）で描画したもので、ライトとダークは閲覧環境の表示設定に応じて切り替わる。例のコードはその画像を描画したコードそのもので、`internal/catalog` に置かれ、コンパイルされる。
+gowaku の公開ウィジェット 120 項目を分類ごとに並べる。画像は `gpu/soft`（CPU レンダラ）で描画したもので、ライトとダークは閲覧環境の表示設定に応じて切り替わる。例のコードはその画像を描画したコードそのもので、`internal/catalog` に置かれ、コンパイルされる。
 
 > 画像の中の文字は英語にしている。どの環境でも同じ画像を描画するために Go フォントだけを使っており、Go フォントには和文の字形が無いためである。詳しくは [docs/catalog/README.md](../README.md) を参照。
 
@@ -12,7 +12,7 @@ gowaku の公開ウィジェット 119 項目を分類ごとに並べる。画�
 
 | 分類 | ウィジェット |
 |---|---|
-| [ボタンと操作](actions.md) | [control.Button](actions.md#controlbutton) · [interact.Pressable](actions.md#interactpressable) · [control.Link](actions.md#controllink) |
+| [ボタンと操作](actions.md) | [control.Button](actions.md#controlbutton) · [interact.Pressable](actions.md#interactpressable) · [control.Link](actions.md#controllink) · [overlay.SplitButton](actions.md#overlaysplitbutton) |
 | [入力](input.md) | [field.Input](input.md#fieldinput) · [field.Search](input.md#fieldsearch) · [field.Autocomplete](input.md#fieldautocomplete) · [editor.Editor](input.md#editoreditor) · [control.NumberStepper](input.md#controlnumberstepper) · [control.Slider](input.md#controlslider) · [control.RangeSlider](input.md#controlrangeslider) · [field.NumberField](input.md#fieldnumberfield) · [field.TokenField](input.md#fieldtokenfield) · [field.Form](input.md#fieldform) · [field.TimePicker](input.md#fieldtimepicker) |
 | [選択](selection.md) | [control.Checkbox](selection.md#controlcheckbox) · [control.Switch](selection.md#controlswitch) · [control.RadioGroup](selection.md#controlradiogroup) · [control.Radio](selection.md#controlradio) · [control.SegmentedControl](selection.md#controlsegmentedcontrol) · [field.DropdownMenu](selection.md#fielddropdownmenu) · [control.Chip](selection.md#controlchip) · [field.Calendar](selection.md#fieldcalendar) · [field.DatePicker](selection.md#fielddatepicker) · [field.ColorPicker](selection.md#fieldcolorpicker) |
 | [表示](display.md) | [basic.Text](display.md#basictext) · [basic.RichText](display.md#basicrichtext) · [field.SelectionArea](display.md#fieldselectionarea) · [basic.Icon](display.md#basicicon) · [basic.Image](display.md#basicimage) · [basic.SVG](display.md#basicsvg) · [basic.AnimatedImage](display.md#basicanimatedimage) · [control.Badge](display.md#controlbadge) · [control.Card](display.md#controlcard) · [control.Disclosure](display.md#controldisclosure) · [interact.InteractiveViewer](display.md#interactinteractiveviewer) · [basic.Divider](display.md#basicdivider) · [control.Sparkline](display.md#controlsparkline) |

@@ -10,6 +10,7 @@ import (
 	"github.com/bankai-tensei/gowaku/widgets/editor"
 	"github.com/bankai-tensei/gowaku/widgets/field"
 	"github.com/bankai-tensei/gowaku/widgets/interact"
+	"github.com/bankai-tensei/gowaku/widgets/overlay"
 
 	"github.com/bankai-tensei/gowaku/core"
 	"github.com/bankai-tensei/gowaku/geom"
@@ -38,6 +39,19 @@ func sceneControlButton() core.Widget {
 			control.Button{Label: "More", Icon: icons.More(), HideLabel: true, Style: control.ButtonQuiet, OnPress: save},
 		}},
 	}}
+}
+
+func sceneOverlaySplitButton() core.Widget {
+	save := func() {}
+	return overlay.SplitButton{
+		Label: "Save", Style: control.ButtonPrimary, OnPress: save, MenuLabel: "Save options",
+		Items: []overlay.MenuItem{
+			{Action: interact.Action{Label: "Save As…", OnInvoke: save}},
+			{Action: interact.Action{Label: "Save a Copy", OnInvoke: save}},
+			{Separator: true},
+			{Action: interact.Action{Label: "Save Automatically", Checkable: true, Checked: true, OnInvoke: save}},
+		},
+	}
 }
 
 func sceneInteractPressable() core.Widget {

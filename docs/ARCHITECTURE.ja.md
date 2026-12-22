@@ -212,7 +212,7 @@ string + text.Style
 | 1 | `widgets/basic` | Theme、MediaQuery、ローカライズした文言。箱と配置（`Container`、`Padding`、`SizedBox`、`Align`、`Row`、`Column`、`Stack`、`Wrap`、`Grid`、`AspectRatio`、`CustomLayout`、`LayoutBuilder`）。効果（`Opacity`、`Blend`、`BackdropFilter`、`ShaderMask`、`Transform`）。暗黙アニメーション。`Text`、`RichText`、`Icon`、`Image`、`SVG`。`Scroll`。`RepaintBoundary` |
 | 2 | `widgets/interact` | `GestureDetector`、`MouseRegion`、`Listener`、`Focus`、`FocusRing`、`Pressable`、`Shortcut`/`Actions`、`Draggable`/`DragTarget`、`Semantics`、`InteractiveViewer` |
 | 3 | `widgets/control` | `Button`、`Checkbox`、`Switch`、`Slider`、`RangeSlider`、`SegmentedControl`、`Radio`、`Chip`、`Card`、`NumberStepper`、`Tabs`、`SplitPane`、`Badge`、進捗表示、`Disclosure`、`Link`、`InfoBar`、`Skeleton`、`Sparkline`、`CustomPaint` |
-| 4 | `widgets/overlay` | `Overlay`、`Dialog`、`Sheet`、`Toast`、`Tooltip`、`MenuBar`、`ContextMenu`、ポップアップメニュー |
+| 4 | `widgets/overlay` | `Overlay`、`Dialog`、`Sheet`、`Toast`、`Tooltip`、`MenuBar`、`ContextMenu`、`SplitButton`、ポップアップメニュー |
 | 5 | `widgets/field` | `Input`（単一行・複数行、IME、選択、Undo）、`Search`、`Form`、`Autocomplete`、`DropdownMenu`、`NumberField`、`TokenField`、`ColorPicker`、`Calendar`、日付と時刻のピッカー、`SelectionArea`、`CommandPalette` |
 | 5 | `widgets/nav` | `Navigator` とルート、`Hero`、`BackButton`、`Breadcrumb`、`Steps`、`TabBar`、`Toolbar`、`StatusBar`、`DockLayout` |
 | 6 | `widgets/collection` | `List`、`GridView`、`ReorderableList`、`Tree`、`Table`、`PropertyGrid`、`Group`、`Sidebar` |

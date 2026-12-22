@@ -4,7 +4,7 @@
 
 [日本語](../ja/README.md) · [Searchable site](https://bankai-tensei.github.io/gowaku/catalog/)
 
-The public widgets of gowaku in 119 entries by category. The pictures are drawn by `gpu/soft`, the CPU renderer, and switch between light and dark with the reader's settings. Each example is the code that drew its picture, kept in `internal/catalog`, where it compiles.
+The public widgets of gowaku in 120 entries by category. The pictures are drawn by `gpu/soft`, the CPU renderer, and switch between light and dark with the reader's settings. Each example is the code that drew its picture, kept in `internal/catalog`, where it compiles.
 
 > The text in the pictures is English: they use only the Go fonts, to be drawn the same on every machine, and the Go fonts have no Japanese glyphs. See [docs/catalog/README.md](../README.md).
 
@@ -12,7 +12,7 @@ The lower-case functions in the examples (`themed`, `colored`, `tile`, and shape
 
 | Category | Widgets |
 |---|---|
-| [Buttons and actions](actions.md) | [control.Button](actions.md#controlbutton) · [interact.Pressable](actions.md#interactpressable) · [control.Link](actions.md#controllink) |
+| [Buttons and actions](actions.md) | [control.Button](actions.md#controlbutton) · [interact.Pressable](actions.md#interactpressable) · [control.Link](actions.md#controllink) · [overlay.SplitButton](actions.md#overlaysplitbutton) |
 | [Input](input.md) | [field.Input](input.md#fieldinput) · [field.Search](input.md#fieldsearch) · [field.Autocomplete](input.md#fieldautocomplete) · [editor.Editor](input.md#editoreditor) · [control.NumberStepper](input.md#controlnumberstepper) · [control.Slider](input.md#controlslider) · [control.RangeSlider](input.md#controlrangeslider) · [field.NumberField](input.md#fieldnumberfield) · [field.TokenField](input.md#fieldtokenfield) · [field.Form](input.md#fieldform) · [field.TimePicker](input.md#fieldtimepicker) |
 | [Selection](selection.md) | [control.Checkbox](selection.md#controlcheckbox) · [control.Switch](selection.md#controlswitch) · [control.RadioGroup](selection.md#controlradiogroup) · [control.Radio](selection.md#controlradio) · [control.SegmentedControl](selection.md#controlsegmentedcontrol) · [field.DropdownMenu](selection.md#fielddropdownmenu) · [control.Chip](selection.md#controlchip) · [field.Calendar](selection.md#fieldcalendar) · [field.DatePicker](selection.md#fielddatepicker) · [field.ColorPicker](selection.md#fieldcolorpicker) |
 | [Display](display.md) | [basic.Text](display.md#basictext) · [basic.RichText](display.md#basicrichtext) · [field.SelectionArea](display.md#fieldselectionarea) · [basic.Icon](display.md#basicicon) · [basic.Image](display.md#basicimage) · [basic.SVG](display.md#basicsvg) · [basic.AnimatedImage](display.md#basicanimatedimage) · [control.Badge](display.md#controlbadge) · [control.Card](display.md#controlcard) · [control.Disclosure](display.md#controldisclosure) · [interact.InteractiveViewer](display.md#interactinteractiveviewer) · [basic.Divider](display.md#basicdivider) · [control.Sparkline](display.md#controlsparkline) |

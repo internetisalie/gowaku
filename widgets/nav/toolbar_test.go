@@ -268,11 +268,28 @@ func TestToolbar_OverflowWithPointer(t *testing.T) {
 	if want := float32(160 - theme.Space8 - theme.ControlHeight); more.Rect.X != want {
 		t.Errorf("the … button sits at the end: %v, want %v", more.Rect.X, want)
 	}
+	reports := func(when string, want semantics.State) {
+		t.Helper()
+		for _, b := range wtest.Buttons(r.tree.Semantics(), nil) {
+			want := want
+			if b.Label != "More" {
+				want = 0
+			}
+			if got := b.State & (semantics.Expanded | semantics.Collapsed); got != want {
+				t.Errorf("%s: %s reports %v, want %v", when, b.Label, got, want)
+			}
+		}
+	}
+	reports("at first", semantics.Collapsed)
 	wtest.Tap(r.tree, wtest.Center(more.Rect))
 	wtest.Ops(r.tree, wtest.Screen)
 	if items := wtest.NodesOf(r.tree.Semantics(), semantics.RoleMenuItem, nil); len(items) != 2 {
 		t.Errorf("a click opens the menu: %d items", len(items))
 	}
+	reports("with the menu open", semantics.Expanded)
+	r.Key(input.KeyEscape, 0)
+	wtest.Ops(r.tree, wtest.Screen)
+	reports("after Escape", semantics.Collapsed)
 }
 
 func TestToolbar_WideEnoughHasNoMoreButton(t *testing.T) {

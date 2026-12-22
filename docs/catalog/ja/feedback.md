@@ -157,7 +157,7 @@ API: [`control.InfoBar`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widg
 
 ## overlay.Dialog
 
-作業を中断して応答を求めるカード。`ShowDialog` で表示し、フォーカスはダイアログの中に閉じ込められる。`Glass` を指定すると背景をぼかす。
+作業を中断して応答を求めるカード。`ShowDialog` で表示し、フォーカスはダイアログの中に閉じ込められる。`Glass` を指定すると背景をぼかす。幅は 560 までで、`Wide` を指定するとそれより広くできる。
 
 パッケージ: [`github.com/bankai-tensei/gowaku/widgets/overlay`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/overlay)
 

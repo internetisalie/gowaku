@@ -8,11 +8,11 @@
 
 > 例に出てくる小文字の関数（`themed`、`colored`、`tile`、`squareIcon` などの図形）は、[internal/catalog/helpers.go](../../../internal/catalog/helpers.go) にある小さな補助関数である。`themed` は `basic.ThemeOf(ctx)` を読み取る `basic.Builder`。例の `core.Widget` と `core.BuildContext` は、`gowaku.Widget` と `gowaku.BuildContext` と同じ型である。
 
-[control.Button](#controlbutton) · [interact.Pressable](#interactpressable) · [control.Link](#controllink)
+[control.Button](#controlbutton) · [interact.Pressable](#interactpressable) · [control.Link](#controllink) · [overlay.SplitButton](#overlaysplitbutton)
 
 ## control.Button
 
-押すと `OnPress` を実行するボタン。`Style` で通常・主要・控えめ・破壊的の 4 種類の見た目を、`Size` で高さを選ぶ。`OnPress` を指定しないと無効になる。
+押すと `OnPress` を実行するボタン。`Style` で通常・主要・控えめ・破壊的の 4 種類の見た目を、`Size` で高さを選ぶ。`OnPress` を指定しないと無効になる。`Autofocus` を指定すると、ダイアログの中でも最初に現れたときにキーボードを受け取る。
 
 パッケージ: [`github.com/bankai-tensei/gowaku/widgets/control`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/control)
 
@@ -94,3 +94,29 @@ control.Link{Label: "Disabled without OnPress"},
 ```
 
 API: [`control.Link`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/control#Link)
+
+## overlay.SplitButton
+
+右の矢印でメニューを開けるボタン。ボタンはいつもの操作をすぐに実行し、メニューにはその別の形や設定を `Items` で並べる。`OnPress` がなければボタンだけが、`Items` がなければ矢印だけが無効になる。
+
+パッケージ: [`github.com/bankai-tensei/gowaku/widgets/overlay`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/overlay)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../img/overlay-splitbutton-dark.png">
+  <img src="../img/overlay-splitbutton-light.png" alt="overlay.SplitButton" width="273">
+</picture>
+
+```go
+save := func() {}
+return overlay.SplitButton{
+	Label: "Save", Style: control.ButtonPrimary, OnPress: save, MenuLabel: "Save options",
+	Items: []overlay.MenuItem{
+		{Action: interact.Action{Label: "Save As…", OnInvoke: save}},
+		{Action: interact.Action{Label: "Save a Copy", OnInvoke: save}},
+		{Separator: true},
+		{Action: interact.Action{Label: "Save Automatically", Checkable: true, Checked: true, OnInvoke: save}},
+	},
+}
+```
+
+API: [`overlay.SplitButton`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/overlay#SplitButton)

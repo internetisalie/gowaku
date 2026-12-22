@@ -13,8 +13,8 @@ func Entries() []Entry {
 		// Buttons and actions.
 		{
 			Name: "control.Button", Also: []string{"control.ButtonStyle", "control.ButtonSize"}, Category: "actions", Scene: sceneControlButton, Act: tabs(1),
-			JA: "押すと `OnPress` を実行するボタン。`Style` で通常・主要・控えめ・破壊的の 4 種類の見た目を、`Size` で高さを選ぶ。`OnPress` を指定しないと無効になる。",
-			EN: "Runs `OnPress` when pressed. `Style` picks normal, primary, quiet or danger, and `Size` the height. Without `OnPress` it is disabled.",
+			JA: "押すと `OnPress` を実行するボタン。`Style` で通常・主要・控えめ・破壊的の 4 種類の見た目を、`Size` で高さを選ぶ。`OnPress` を指定しないと無効になる。`Autofocus` を指定すると、ダイアログの中でも最初に現れたときにキーボードを受け取る。",
+			EN: "Runs `OnPress` when pressed. `Style` picks normal, primary, quiet or danger, and `Size` the height. Without `OnPress` it is disabled. `Autofocus` gives it the keyboard when it first appears, also in a dialog.",
 		},
 		{
 			Name: "interact.Pressable", Also: []string{"interact.PressState"}, Category: "actions", Scene: sceneInteractPressable, Act: hover("Open project"),
@@ -25,6 +25,13 @@ func Entries() []Entry {
 			Name: "control.Link", Category: "actions", Scene: sceneControlLink, Act: hover("Turn it on"),
 			JA: "本文に添えて置く、押せる短いテキスト。アクセントの色で表示され、ポインタを重ねると下線が付く。Enter キーでは押せるが、Space キーでは押せない。`OnPress` を指定しないと無効になる。",
 			EN: "A short text beside the text it belongs to that does something when pressed. It is set in the accent ink and underlined under the pointer. Enter presses it, Space does not. Without `OnPress` it is disabled.",
+		},
+
+		{
+			Name: "overlay.SplitButton", Category: "actions", Scene: sceneOverlaySplitButton, Act: click(semantics.RoleButton, "Save options", 0, primary),
+			Width: 360, Height: 200,
+			JA: "右の矢印でメニューを開けるボタン。ボタンはいつもの操作をすぐに実行し、メニューにはその別の形や設定を `Items` で並べる。`OnPress` がなければボタンだけが、`Items` がなければ矢印だけが無効になる。",
+			EN: "A button with a chevron that opens a menu below it. The button does the usual thing at once, and the menu holds its variants or settings in `Items`. Without `OnPress` only the button is disabled, and without `Items` only the chevron.",
 		},
 
 		// Input.
@@ -285,8 +292,8 @@ func Entries() []Entry {
 		{
 			Name: "overlay.Dialog", Category: "feedback", Scene: sceneOverlayDialog, Act: click(semantics.RoleButton, "Delete", 0, primary),
 			Width: 520, Height: 260,
-			JA: "作業を中断して応答を求めるカード。`ShowDialog` で表示し、フォーカスはダイアログの中に閉じ込められる。`Glass` を指定すると背景をぼかす。",
-			EN: "A card that stops the work for an answer. Show it with `ShowDialog`; the focus stays inside. `Glass` blurs what is behind.",
+			JA: "作業を中断して応答を求めるカード。`ShowDialog` で表示し、フォーカスはダイアログの中に閉じ込められる。`Glass` を指定すると背景をぼかす。幅は 560 までで、`Wide` を指定するとそれより広くできる。",
+			EN: "A card that stops the work for an answer. Show it with `ShowDialog`; the focus stays inside. `Glass` blurs what is behind. It is at most 560 wide unless `Wide` is set.",
 		},
 		{
 			Name: "overlay.Sheet", Also: []string{"overlay.SheetEdge"}, Category: "feedback", Scene: sceneOverlaySheet,
@@ -463,8 +470,8 @@ func Entries() []Entry {
 		},
 		{
 			Name: "basic.Scroll", Category: "layout", Scene: sceneBasicScroll,
-			JA: "自分より大きい子を、ホイールとスクロールバーで動かして表示する。親が大きさを制約する必要がある。`Reverse` を指定すると右端（縦方向では下端）から始まり、長い縦書きの文章が最初の列から見える。`ScrollController` でコードから位置を読み書きできる。",
-			EN: "Shows a child larger than itself, moved by the wheel and a scroll bar. Its parent must bound its size. `Reverse` starts it at the right end, or the bottom, so that a long vertical text opens at its first column. A `ScrollController` reads and sets the offset from code.",
+			JA: "自分より大きい子を、ホイールとスクロールバーで動かして表示する。親が大きさを制約する必要がある。`Reverse` を指定すると右端（縦方向では下端）から始まり、長い縦書きの文章が最初の列から見える。`Fit` を指定すると、与えられた広さに収まるあいだは子と同じ長さになる。`ScrollController` でコードから位置を読み書きできる。",
+			EN: "Shows a child larger than itself, moved by the wheel and a scroll bar. Its parent must bound its size. `Reverse` starts it at the right end, or the bottom, so that a long vertical text opens at its first column. With `Fit` it is only as long as its child until the child outgrows the room. A `ScrollController` reads and sets the offset from code.",
 		},
 		{
 			Name: "basic.CustomLayout", Category: "layout", Scene: sceneBasicCustomLayout,

@@ -354,7 +354,7 @@ API: [`basic.DecoratedBox`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/w
 
 ## basic.Scroll
 
-Shows a child larger than itself, moved by the wheel and a scroll bar. Its parent must bound its size. `Reverse` starts it at the right end, or the bottom, so that a long vertical text opens at its first column. A `ScrollController` reads and sets the offset from code.
+Shows a child larger than itself, moved by the wheel and a scroll bar. Its parent must bound its size. `Reverse` starts it at the right end, or the bottom, so that a long vertical text opens at its first column. With `Fit` it is only as long as its child until the child outgrows the room. A `ScrollController` reads and sets the offset from code.
 
 Package: [`github.com/bankai-tensei/gowaku/widgets/basic`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/basic)
 

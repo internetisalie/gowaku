@@ -157,7 +157,7 @@ API: [`control.InfoBar`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widg
 
 ## overlay.Dialog
 
-A card that stops the work for an answer. Show it with `ShowDialog`; the focus stays inside. `Glass` blurs what is behind.
+A card that stops the work for an answer. Show it with `ShowDialog`; the focus stays inside. `Glass` blurs what is behind. It is at most 560 wide unless `Wide` is set.
 
 Package: [`github.com/bankai-tensei/gowaku/widgets/overlay`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/overlay)
 
