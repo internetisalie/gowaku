@@ -81,6 +81,8 @@ type menuSession struct {
 	// previous had the focus before the menus, and gets it back.
 	previous core.FocusTarget
 	closed   bool
+	// onClosed, if set, runs once when the session ends.
+	onClosed func()
 }
 
 // menuPanel is one open menu.
@@ -207,6 +209,9 @@ func (s *menuSession) close(restore bool) {
 	}
 	if s.bar != nil {
 		s.bar.menuClosed(s, restore)
+	}
+	if s.onClosed != nil {
+		s.onClosed()
 	}
 }
 

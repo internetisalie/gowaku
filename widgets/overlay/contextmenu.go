@@ -31,13 +31,33 @@ func ShowMenuBelow(ctx core.BuildContext, anchor core.RenderObject, items []Menu
 	openMenu(ctx, items, kit.GlobalRect(anchor), layout.PopupBelow, nil, kit.FocusOf(ctx), keyboard)
 }
 
+// ShowPopupMenuClosed is ShowPopupMenu that also runs onClosed once the menu
+// has closed, whether an item ran, Escape was pressed or a press landed beside
+// it. It runs before the chosen item's action, after the focus is back. When no
+// menu opens, because items is empty or ctx has no place yet, it does not run.
+func ShowPopupMenuClosed(ctx core.BuildContext, pos geom.Offset, items []MenuItem, onClosed func()) {
+	showPopupMenuClosed(ctx, pos, items, false, onClosed)
+}
+
+// ShowMenuBelowClosed is ShowMenuBelow that also runs onClosed once the menu
+// has closed, as ShowPopupMenuClosed does.
+func ShowMenuBelowClosed(ctx core.BuildContext, anchor core.RenderObject, items []MenuItem, keyboard bool, onClosed func()) {
+	s := openMenu(ctx, items, kit.GlobalRect(anchor), layout.PopupBelow, nil, kit.FocusOf(ctx), keyboard)
+	s.onClosed = onClosed
+}
+
 func showPopupMenu(ctx core.BuildContext, pos geom.Offset, items []MenuItem, keyboard bool) {
+	showPopupMenuClosed(ctx, pos, items, keyboard, nil)
+}
+
+func showPopupMenuClosed(ctx core.BuildContext, pos geom.Offset, items []MenuItem, keyboard bool, onClosed func()) {
 	ro := ctx.RenderObject()
 	if ro == nil || len(items) == 0 {
 		return
 	}
 	at := core.LocalToGlobal(ro, pos)
-	openMenu(ctx, items, geom.Rect{X: at.X, Y: at.Y}, layout.PopupBelow, nil, kit.FocusOf(ctx), keyboard)
+	s := openMenu(ctx, items, geom.Rect{X: at.X, Y: at.Y}, layout.PopupBelow, nil, kit.FocusOf(ctx), keyboard)
+	s.onClosed = onClosed
 }
 
 // ContextMenu opens Items as a menu where the secondary button is clicked on
