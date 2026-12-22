@@ -48,6 +48,20 @@ Outside `Run`, `Post` drops its function, so a worker can outlive the applicatio
 
 Calling `SetState` during a Build, or on a state that is no longer in the tree, panics.
 
+## One running instance
+
+On Linux and macOS, call `gowaku.SingleInstance(name)` before opening shared
+state. Choose a stable name for each independent set of files. An error means
+the application must stop; a nil instance means another copy acknowledged
+activation. Otherwise defer `instance.Close()` until after shutdown and pass
+`Instance: instance` to `gowaku.App`. The first window receives requests on
+the UI goroutine after the first frame. Launches during shutdown wait for the
+name to become free, up to ten seconds.
+
+The call consumes `XDG_ACTIVATION_TOKEN`. On Wayland the compositor decides
+whether to focus the window or indicate that it needs attention. An application
+handling a launch itself can use `WindowHandle.ActivateWith(token)`.
+
 ## Multiple windows
 
 `gowaku.OpenWindow` opens another window with a tree of its own. All windows share one GPU device and run on the one UI goroutine, so they can share state directly; `examples/multiwindow` shows this.

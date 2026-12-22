@@ -59,6 +59,7 @@ type Platform struct {
 	compositorVersion uint32
 	shm               wlShm
 	wmBase            xdgWmBase
+	activation        xdgActivationV1
 	dataManager       wlDataDeviceManager
 	decorations       zxdgDecorationManagerV1
 	fractional        wpFractionalScaleManagerV1
@@ -180,6 +181,8 @@ func (p *Platform) wlRegistryGlobal(name uint32, iface string, version uint32) {
 	case "xdg_wm_base":
 		p.wmBase = xdgWmBase(bind(xdgWmBaseInterface, wmBaseVersion))
 		c.listenXdgWmBase(p.wmBase, p)
+	case "xdg_activation_v1":
+		p.activation = xdgActivationV1(bind(xdgActivationV1Interface, 1))
 	case "wl_seat":
 		if p.seat.proxy == 0 {
 			p.seat.version = min(version, seatVersion)
@@ -422,6 +425,9 @@ func (p *Platform) release() {
 		}
 		if p.wmBase != 0 {
 			p.wmBase.destroy(c)
+		}
+		if p.activation != 0 {
+			p.activation.destroy(c)
 		}
 		if p.decorations != 0 {
 			p.decorations.destroy(c)

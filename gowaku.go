@@ -29,7 +29,9 @@ const (
 
 // App describes an application.
 type App struct {
-	Title string
+	// Instance, when set, activates the first window on subsequent launches.
+	Instance *Instance
+	Title    string
 	// Width and Height are the first window's client area in logical pixels.
 	// Zero selects a default.
 	Width, Height float32
