@@ -17,6 +17,8 @@ type Control struct {
 	Focused bool
 	// shown means the focus should show: the keyboard gave it.
 	Shown bool
+	// Autofocus takes the keyboard when the control first appears.
+	Autofocus bool
 
 	Tint     motion.Implicit
 	Hot, Lit *motion.Value[float32]
@@ -115,6 +117,7 @@ func (c *Control) Focusable(activate func(), child core.Widget) core.Widget {
 		},
 		OnFocusChange: c.Focus,
 		OnShowFocus:   c.ShowFocus,
+		Autofocus:     c.Autofocus,
 		Child: interact.MouseRegion{
 			OnEnter: func() { c.Hover(true) },
 			OnExit:  func() { c.Hover(false) },

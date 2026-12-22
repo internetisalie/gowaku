@@ -12,7 +12,7 @@ Controls that do something when pressed. One `control.Button` covers every butto
 
 ## control.Button
 
-Runs `OnPress` when pressed. `Style` picks normal, primary, quiet or danger, and `Size` the height. Without `OnPress` it is disabled.
+Runs `OnPress` when pressed. `Style` picks normal, primary, quiet or danger, and `Size` the height. Without `OnPress` it is disabled. `Autofocus` gives it the keyboard when it first appears, also in a dialog.
 
 Package: [`github.com/bankai-tensei/gowaku/widgets/control`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/control)
 

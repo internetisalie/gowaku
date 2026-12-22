@@ -13,8 +13,8 @@ func Entries() []Entry {
 		// Buttons and actions.
 		{
 			Name: "control.Button", Also: []string{"control.ButtonStyle", "control.ButtonSize"}, Category: "actions", Scene: sceneControlButton, Act: tabs(1),
-			JA: "押すと `OnPress` を実行するボタン。`Style` で通常・主要・控えめ・破壊的の 4 種類の見た目を、`Size` で高さを選ぶ。`OnPress` を指定しないと無効になる。",
-			EN: "Runs `OnPress` when pressed. `Style` picks normal, primary, quiet or danger, and `Size` the height. Without `OnPress` it is disabled.",
+			JA: "押すと `OnPress` を実行するボタン。`Style` で通常・主要・控えめ・破壊的の 4 種類の見た目を、`Size` で高さを選ぶ。`OnPress` を指定しないと無効になる。`Autofocus` を指定すると、ダイアログの中でも最初に現れたときにキーボードを受け取る。",
+			EN: "Runs `OnPress` when pressed. `Style` picks normal, primary, quiet or danger, and `Size` the height. Without `OnPress` it is disabled. `Autofocus` gives it the keyboard when it first appears, also in a dialog.",
 		},
 		{
 			Name: "interact.Pressable", Also: []string{"interact.PressState"}, Category: "actions", Scene: sceneInteractPressable, Act: hover("Open project"),

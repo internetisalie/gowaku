@@ -12,7 +12,7 @@
 
 ## control.Button
 
-押すと `OnPress` を実行するボタン。`Style` で通常・主要・控えめ・破壊的の 4 種類の見た目を、`Size` で高さを選ぶ。`OnPress` を指定しないと無効になる。
+押すと `OnPress` を実行するボタン。`Style` で通常・主要・控えめ・破壊的の 4 種類の見た目を、`Size` で高さを選ぶ。`OnPress` を指定しないと無効になる。`Autofocus` を指定すると、ダイアログの中でも最初に現れたときにキーボードを受け取る。
 
 パッケージ: [`github.com/bankai-tensei/gowaku/widgets/control`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/control)
 

@@ -93,6 +93,11 @@ type Button struct {
 	// Hint is what a screen reader says after the label, for a button whose
 	// label alone is not enough, such as one 削除 on every row of a list.
 	Hint string
+	// Autofocus gives the button the keyboard when it first appears, also in a
+	// dialog, so that Enter and Space press it: use it on the safe answer of a
+	// dialog, such as Cancel beside a ButtonDanger. A button that is disabled
+	// when it first appears does not take the keyboard later.
+	Autofocus bool
 }
 
 type buttonState struct {
@@ -104,7 +109,20 @@ type buttonState struct {
 func (Button) CreateState() core.State { return &buttonState{} }
 
 // InitState implements core.State.
-func (s *buttonState) InitState() { s.Attach(&s.StateBase) }
+func (s *buttonState) InitState() {
+	s.Attach(&s.StateBase)
+	b := s.Widget().(Button)
+	s.Autofocus = b.Autofocus && b.OnPress != nil
+}
+
+// DidUpdateWidget implements core.State.
+func (s *buttonState) DidUpdateWidget(core.Widget) {
+	// The focus is made anew when a disabled button is enabled again, which is
+	// not the first time it appears.
+	if s.Widget().(Button).OnPress == nil {
+		s.Autofocus = false
+	}
+}
 
 // Dispose implements core.State.
 func (s *buttonState) Dispose() { s.Control.Dispose() }

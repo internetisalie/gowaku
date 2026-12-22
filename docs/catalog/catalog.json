@@ -101,8 +101,8 @@
     "control.ButtonSize"
    ],
    "category": "actions",
-   "ja": "押すと `OnPress` を実行するボタン。`Style` で通常・主要・控えめ・破壊的の 4 種類の見た目を、`Size` で高さを選ぶ。`OnPress` を指定しないと無効になる。",
-   "en": "Runs `OnPress` when pressed. `Style` picks normal, primary, quiet or danger, and `Size` the height. Without `OnPress` it is disabled.",
+   "ja": "押すと `OnPress` を実行するボタン。`Style` で通常・主要・控えめ・破壊的の 4 種類の見た目を、`Size` で高さを選ぶ。`OnPress` を指定しないと無効になる。`Autofocus` を指定すると、ダイアログの中でも最初に現れたときにキーボードを受け取る。",
+   "en": "Runs `OnPress` when pressed. `Style` picks normal, primary, quiet or danger, and `Size` the height. Without `OnPress` it is disabled. `Autofocus` gives it the keyboard when it first appears, also in a dialog.",
    "code": "save := func() {}\nreturn basic.Column{Size: layout.MainMin, Cross: layout.CrossStart, Spacing: theme.Space12, Children: []core.Widget{\n\tbasic.Row{Size: layout.MainMin, Spacing: theme.Space8, Children: []core.Widget{\n\t\tcontrol.Button{Label: \"Save\", Style: control.ButtonPrimary, OnPress: save},\n\t\tcontrol.Button{Label: \"Duplicate\", OnPress: save},\n\t\tcontrol.Button{Label: \"Learn more\", Style: control.ButtonQuiet, OnPress: save},\n\t\tcontrol.Button{Label: \"Delete\", Style: control.ButtonDanger, OnPress: save},\n\t}},\n\tbasic.Row{Size: layout.MainMin, Spacing: theme.Space8, Children: []core.Widget{\n\t\tcontrol.Button{Label: \"Copy\", Icon: icons.Copy(), OnPress: save},\n\t\tcontrol.Button{Label: \"Small\", Size: control.ButtonSmall, OnPress: save},\n\t\tcontrol.Button{Label: \"Disabled\"},\n\t\tcontrol.Button{Label: \"Settings\", Icon: icons.Settings(), HideLabel: true, OnPress: save},\n\t\tcontrol.Button{Label: \"More\", Icon: icons.More(), HideLabel: true, Style: control.ButtonQuiet, OnPress: save},\n\t}},\n}}",
    "picture": "control-button",
    "width": 341,
