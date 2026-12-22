@@ -7,6 +7,7 @@ import (
 	"github.com/bankai-tensei/gowaku/widgets/internal/wtest"
 
 	"github.com/bankai-tensei/gowaku/widgets/basic"
+	"github.com/bankai-tensei/gowaku/widgets/interact"
 
 	"github.com/bankai-tensei/gowaku/core"
 	"github.com/bankai-tensei/gowaku/geom"
@@ -16,6 +17,32 @@ import (
 	"github.com/bankai-tensei/gowaku/semantics"
 	"github.com/bankai-tensei/gowaku/theme"
 )
+
+func TestChoicePassEnter(t *testing.T) {
+	for _, pass := range []bool{false, true} {
+		for _, radio := range []bool{false, true} {
+			changes, submits := 0, 0
+			var choice core.Widget = Checkbox{PassEnter: pass, OnChange: func(bool) { changes++ }}
+			if radio {
+				choice = Radio{PassEnter: pass, OnSelect: func() { changes++ }}
+			}
+			tree, _ := wtest.SwapTree(t, interact.Focus{Child: choice, OnKey: func(e *core.KeyEvent) bool {
+				if e.Key != input.KeyEnter {
+					return false
+				}
+				submits++
+				return true
+			}})
+			testutil.RenderTree(tree, wtest.Screen)
+			tree.DispatchKey(core.KeyEvent{Key: input.KeyTab})
+			tree.DispatchKey(core.KeyEvent{Key: input.KeySpace})
+			tree.DispatchKey(core.KeyEvent{Key: input.KeyEnter})
+			if changes+submits != 2 || (submits == 1) != pass || changes == 0 {
+				t.Fatalf("radio=%v pass=%v: changes=%d submits=%d", radio, pass, changes, submits)
+			}
+		}
+	}
+}
 
 // radioHarness keeps the value of a RadioGroup of strings and rebuilds it.
 type radioHarness struct {

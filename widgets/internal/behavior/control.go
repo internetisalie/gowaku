@@ -3,6 +3,7 @@ package behavior
 import (
 	"github.com/bankai-tensei/gowaku/core"
 	"github.com/bankai-tensei/gowaku/geom"
+	"github.com/bankai-tensei/gowaku/input"
 	"github.com/bankai-tensei/gowaku/motion"
 	"github.com/bankai-tensei/gowaku/semantics"
 	"github.com/bankai-tensei/gowaku/widgets/interact"
@@ -19,6 +20,8 @@ type Control struct {
 	Shown bool
 	// Autofocus takes the keyboard when the control first appears.
 	Autofocus bool
+	// PassEnter lets the enclosing form handle Enter while Space still activates.
+	PassEnter bool
 
 	Tint     motion.Implicit
 	Hot, Lit *motion.Value[float32]
@@ -106,7 +109,7 @@ func (c *Control) Focusable(activate func(), child core.Widget) core.Widget {
 	return interact.Focus{
 		Enabled: true,
 		OnKey: func(e *core.KeyEvent) bool {
-			if !kit.Activates(e) {
+			if !kit.Activates(e) || (c.PassEnter && e.Key == input.KeyEnter) {
 				return false
 			}
 			if !e.Repeat {
