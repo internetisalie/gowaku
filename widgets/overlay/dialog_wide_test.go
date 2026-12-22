@@ -21,7 +21,7 @@ func TestDialog_WideLetsWidthPastTheLimit(t *testing.T) {
 		{"wide", overlay.Dialog{Width: 760, Wide: true}, 1000, 760},
 		{"wide without a width", overlay.Dialog{Wide: true}, 1000, 340},
 		{"wide below the least", overlay.Dialog{Width: 100, Wide: true}, 1000, 280},
-		{"wide in a small window", overlay.Dialog{Width: 760, Wide: true}, 600, 600},
+		{"wide in a small window", overlay.Dialog{Width: 760, Wide: true}, 600, 568},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var ctx core.BuildContext

@@ -410,8 +410,10 @@ func (s *ScrollState) Wheel(notches float32) {
 //
 // Fit makes a Scroll only as long as its child until the child outgrows the
 // room, for a menu, a card or a dialog that hugs a short list and scrolls a
-// long one. Only the other length must be bounded then. In a Column with other
-// children, put it in a Flexible, which gives it what they leave.
+// long one. Only the other length must be bounded then. In a Column, such as the
+// one around the Content of an overlay.Dialog, put it in a Flexible, which gives
+// it what the other children leave. Without one it has no limit, so it grows to
+// the length of its child and never scrolls.
 type Scroll struct {
 	core.StatefulBase
 	Horizontal bool

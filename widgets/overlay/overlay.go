@@ -23,8 +23,10 @@ const (
 	// dialogStartScale is how small a dialog starts.
 	dialogStartScale = 0.96
 	dialogPadding    = theme.Space24
-	dialogMinWidth   = 280
-	dialogMaxWidth   = 560
+	// dialogMargin is what a dialog too large for the window leaves around it.
+	dialogMargin   = theme.Space16
+	dialogMinWidth = 280
+	dialogMaxWidth = 560
 	// dialogWidth is what a dialog takes without a Width, since layout has no way
 	// to ask its content for a natural width.
 	dialogWidth = 340
@@ -370,7 +372,7 @@ func (s *dialogRouteState) Build(ctx core.BuildContext) core.Widget {
 			// The tap goes around everything, because Center covers the scrim.
 			Child: interact.GestureDetector{OnTap: s.requestDismiss, Child: basic.Stack{Fit: layout.StackExpand, Children: []core.Widget{
 				basic.Container{Color: scrim.WithAlpha(scrim.A * fade)},
-				basic.Center{Child: basic.Opacity{Opacity: fade, Child: basic.Scale{
+				basic.Center{Child: basic.Padding{Insets: geom.All(dialogMargin), Child: basic.Opacity{Opacity: fade, Child: basic.Scale{
 					Scale:  dialogStartScale + (1-dialogStartScale)*v,
 					Origin: layout.AlignCenter,
 					// A press on the dialog must not reach the scrim, or take the
@@ -379,7 +381,7 @@ func (s *dialogRouteState) Build(ctx core.BuildContext) core.Widget {
 						Value: &s.gate,
 						Child: route.build(route.dismiss),
 					}},
-				}}},
+				}}}},
 			}}},
 		},
 	}
@@ -394,15 +396,21 @@ type Dialog struct {
 	// Content draws a header of its own.
 	Label string
 	// Message is what the dialog says, and Content whatever else it shows.
+	//
+	// Content is a child of a Column, which gives it no limit of height: put
+	// content that may outgrow the window in a basic.Flexible around a
+	// basic.Scroll with Fit. The dialog then grows with it up to the window,
+	// and Actions stay in sight below. A Scroll with Fit alone never scrolls.
 	Message string
 	Content core.Widget
 	// Actions go in a row at the bottom right, the main one last.
 	Actions []core.Widget
-	// Width is the width of the dialog, between 280 and 560. Zero selects 340.
+	// Width is the width of the dialog, from 280 to 560, or more with Wide.
+	// Zero selects 340. A narrow window makes it less.
 	Width float32
 	// Wide lets Width go past 560, for a dialog that holds a list beside its
-	// details, a table or a preview rather than text to read. The dialog stays
-	// inside the window.
+	// details, a table or a preview rather than text to read. In a small
+	// window ShowDialog keeps a margin around it.
 	Wide bool
 	// Glass makes the card translucent over a blur of what lies behind it:
 	// the Glass color of the theme over a backdrop blur of 20 logical pixels.
