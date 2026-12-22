@@ -224,6 +224,7 @@ linters:
         unsafe-only-at-boundary:
           files:
             - "$all"
+            - "!**/platform/instance/socket_*.go"
             - "!**/platform/win32/**"
             - "!**/platform/x11/**"
             - "!**/platform/wayland/**"

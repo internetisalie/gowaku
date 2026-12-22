@@ -18,4 +18,5 @@
 package wayland
 
 //go:generate go run ../../cmd/gowaku-bindgen -runtime= -out vpointer_gpu_linux_test.go -table testInterfaces -tags "linux && gpu" testdata/wlr-virtual-pointer-unstable-v1.xml
+//go:generate go run ../../cmd/gowaku-bindgen -runtime= -out activation_protocol_linux.go -table activationInterfaces protocol/xdg-activation-v1.xml
 //go:generate go run ../../cmd/gowaku-bindgen -runtime= -out protocol_linux.go -skip wl_shell,wl_shell_surface protocol/wayland.xml protocol/xdg-shell.xml protocol/xdg-decoration-unstable-v1.xml protocol/fractional-scale-v1.xml protocol/viewporter.xml protocol/cursor-shape-v1.xml protocol/text-input-unstable-v3.xml protocol/xdg-foreign-unstable-v2.xml protocol/pointer-gestures-unstable-v1.xml protocol/tablet-unstable-v2.xml protocol/xdg-toplevel-icon-v1.xml

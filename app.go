@@ -99,10 +99,14 @@ func runWith(p platform.Platform, b gpu.Backend, shaper *text.Shaper, a App, fir
 	currentApp.Store(ap)
 	defer currentApp.Store(nil)
 	opts := a.windowOptions()
+	var main *window
 	if first != nil {
-		ap.attach(opts, a.Home, nil, first.native, first.surface, first.width, first.height, first.scale)
-	} else if _, err := ap.open(opts, a.Home); err != nil {
-		return err
+		main = ap.attach(opts, a.Home, nil, first.native, first.surface, first.width, first.height, first.scale)
+	} else {
+		var err error
+		if main, err = ap.open(opts, a.Home); err != nil {
+			return err
+		}
 	}
 
 	if inspecting {
@@ -111,6 +115,10 @@ func runWith(p platform.Platform, b gpu.Backend, shaper *text.Shaper, a App, fir
 	p.SetModalHandler(ap.pump)
 	// The first frame must not depend on the OS asking for one.
 	ap.pump()
+	if a.Instance != nil {
+		stop := a.Instance.start(&WindowHandle{ap, main})
+		defer stop()
+	}
 	// The fonts of the first frame load in parallel at the next start.
 	shaper.SaveStartupFaces()
 	for len(ap.windows) > 0 {

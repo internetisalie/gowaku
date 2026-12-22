@@ -188,10 +188,36 @@ func (p *Platform) CreateWindow(opts platform.WindowOptions) (platform.Window, e
 // ID implements platform.Window.
 func (w *Window) ID() platform.WindowID { return w.id }
 
-// Activate implements platform.Window. Wayland lets a window take the keyboard
-// only with a token of xdg-activation, which gowaku does not bind yet, so it
-// does nothing.
-func (w *Window) Activate() {}
+// Activate requests attention without a launcher's token.
+func (w *Window) Activate() { w.ActivateWith("") }
+
+// ActivateWith presents a launch token, or requests a fresh one without
+// claiming an input serial. A compositor may choose to show attention only.
+func (w *Window) ActivateWith(token string) {
+	p := w.p
+	if p.activation == 0 || w.surface == 0 || strings.ContainsRune(token, 0) {
+		return
+	}
+	if token != "" {
+		p.activation.activate(p.c, token, proxy(w.surface))
+		return
+	}
+	t := p.activation.getActivationToken(p.c)
+	p.c.listenXdgActivationTokenV1(t, &activationRequest{w, t})
+	t.commit(p.c)
+}
+
+type activationRequest struct {
+	w *Window
+	t xdgActivationTokenV1
+}
+
+func (r *activationRequest) xdgActivationTokenV1Done(token string) {
+	r.t.destroy(r.w.p.c)
+	if token != "" {
+		r.w.ActivateWith(token)
+	}
+}
 
 // PhysicalSize implements platform.Window.
 func (w *Window) PhysicalSize() (width, height int) {
