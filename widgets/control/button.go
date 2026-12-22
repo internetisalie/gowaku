@@ -219,6 +219,8 @@ type Checkbox struct {
 	// HideLabel draws only the box. Label still names it for assistive technology.
 	HideLabel bool
 	OnChange  func(bool)
+	// PassEnter leaves Enter to the enclosing form. Space still toggles the box.
+	PassEnter bool
 }
 
 const checkboxGap = theme.Space8
@@ -291,5 +293,6 @@ func (s *checkboxState) Build(ctx core.BuildContext) core.Widget {
 		state = semantics.Checked
 	}
 	press := func() { c.OnChange(!c.Value) }
+	s.PassEnter = c.PassEnter
 	return s.Wrap(interact.Semantics{Role: semantics.RoleCheckbox, Label: c.Label, Value: value, State: state}, enabled, press, row)
 }

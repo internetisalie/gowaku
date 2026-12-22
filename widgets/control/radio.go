@@ -44,6 +44,8 @@ type Radio struct {
 	// OnSelect asks for this choice. It is not called for the choice that is
 	// already selected.
 	OnSelect func()
+	// PassEnter leaves Enter to the enclosing form. Space still selects the option.
+	PassEnter bool
 
 	// grouped means a RadioGroup owns the focus and the keys, and cursor that
 	// it shows its focus on this choice.
@@ -140,6 +142,7 @@ func (s *radioState) Build(ctx core.BuildContext) core.Widget {
 		sem.State = semantics.Selected
 	}
 	if !w.grouped {
+		s.PassEnter = w.PassEnter
 		return s.Wrap(sem, enabled, s.pick, row)
 	}
 	if !enabled {
