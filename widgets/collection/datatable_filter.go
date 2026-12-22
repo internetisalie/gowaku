@@ -63,9 +63,9 @@ func (c *tableCore) openFilter(j int) {
 		f.off = append(f.off, h.filter.Values != nil && !slices.Contains(h.filter.Values, v))
 	}
 	f.restore = c.ro.Focused()
-	at := core.LocalToGlobal(c.ro, geom.Offset{X: c.colX(j)})
+	header := core.LocalRectToGlobal(c.ro, geom.Rect{X: c.colX(j), W: h.width, H: tableHeaderHeight})
 	overlay := overlayw.Of(c.base.Context())
-	anchor := kit.OverlayRect(overlay.Context().RenderObject(), geom.Rect{X: at.X, Y: at.Y, W: h.width, H: tableHeaderHeight})
+	anchor := kit.OverlayRect(overlay.Context().RenderObject(), header)
 	f.entry = overlay.InsertFrom(c.base.Context(), func() core.Widget {
 		return kit.PopupLayer{Build: func() core.Widget { return c.filterCard(anchor) }, State: &c.filter.layer}
 	})

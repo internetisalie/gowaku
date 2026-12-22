@@ -29,7 +29,8 @@ type SplitHandle struct {
 	OnHover    func(inside bool)
 	OnStart    func()
 	// OnDrag reports how far the pointer is from where it went down, along
-	// axis, in logical pixels of the window.
+	// axis, in the units of the handle: logical pixels of the window, divided
+	// by the scale of the space the handle is in.
 	OnDrag  func(delta float32)
 	OnEnd   func()
 	OnReset func()
@@ -58,7 +59,9 @@ func (h SplitHandle) UpdateRenderObject(ro core.RenderObject) {
 // RenderSplitHandle is the strip around a divider: it fills the box its parent
 // gives it, draws the hairline down its middle, and turns a drag into the
 // distance the pointer went. Positions are taken in the window, since the
-// strip itself moves under the pointer as the divider follows it.
+// strip itself moves under the pointer as the divider follows it, and the
+// distance is turned into the units of the handle, which a scaled space
+// makes different from those of the window.
 type RenderSplitHandle struct {
 	core.RenderBase
 	axis       layout.Axis
@@ -107,6 +110,16 @@ func (r *RenderSplitHandle) along(p geom.Offset) float32 {
 	return p.Y
 }
 
+// windowToOwn turns a distance along the axis in the window into one in the
+// units of the handle.
+func (r *RenderSplitHandle) windowToOwn(d float32) float32 {
+	unit := r.along(core.LocalToGlobal(r, geom.Offset{X: 1, Y: 1})) - r.along(core.LocalToGlobal(r, geom.Offset{}))
+	if unit <= 0 {
+		return d
+	}
+	return d / unit
+}
+
 // HandlePointer implements core.PointerTarget.
 func (r *RenderSplitHandle) HandlePointer(e *core.PointerEvent) {
 	switch e.Kind {
@@ -127,7 +140,7 @@ func (r *RenderSplitHandle) HandlePointer(e *core.PointerEvent) {
 		}
 	case core.PointerMove:
 		if r.dragging && r.onDrag != nil {
-			r.onDrag(r.along(core.LocalToGlobal(r, e.Pos)) - r.from)
+			r.onDrag(r.windowToOwn(r.along(core.LocalToGlobal(r, e.Pos)) - r.from))
 		}
 	case core.PointerUp, core.PointerCancel:
 		if r.dragging {

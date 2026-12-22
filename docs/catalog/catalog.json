@@ -1286,6 +1286,17 @@
    "height": 90
   },
   {
+   "name": "basic.Zoom",
+   "import": "github.com/bankai-tensei/gowaku/widgets/basic",
+   "category": "effects",
+   "ja": "子を `Factor` 倍の大きさで描く。子は 1/`Factor` の大きさのウィンドウに配置され、`MediaQuery` もその大きさを返す。子の中のオーバーレイもこの倍率で描かれる。",
+   "en": "Draws its child at `Factor` times its size. The child is laid out in a window 1/`Factor` the size, and its `MediaQuery` says so; an `Overlay` inside it draws menus, tooltips and dialogs at the same scale.",
+   "code": "basic.Row{Size: layout.MainMin, Spacing: theme.Space24, Children: []core.Widget{\n\ttile(\"1.0\", 80, 48),\n\tbasic.Zoom{Factor: 1.5, Child: tile(\"1.5\", 80, 48)},\n}}",
+   "picture": "basic-zoom",
+   "width": 256,
+   "height": 104
+  },
+  {
    "name": "control.CustomPaint",
    "import": "github.com/bankai-tensei/gowaku/widgets/control",
    "category": "effects",

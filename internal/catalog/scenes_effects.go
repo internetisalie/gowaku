@@ -139,6 +139,15 @@ func sceneBasicScale() core.Widget {
 	}}
 }
 
+func sceneBasicZoom() core.Widget {
+	// catalog:begin
+	return basic.Row{Size: layout.MainMin, Spacing: theme.Space24, Children: []core.Widget{
+		tile("1.0", 80, 48),
+		basic.Zoom{Factor: 1.5, Child: tile("1.5", 80, 48)},
+	}}
+	// catalog:end
+}
+
 func sceneControlCustomPaint() core.Widget {
 	// catalog:begin
 	return control.CustomPaint{Width: 240, Height: 100, Painter: layout.PainterFunc(func(cv *paint.Canvas, sz geom.Size) {

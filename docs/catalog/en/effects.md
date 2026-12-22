@@ -8,7 +8,7 @@ Widgets that change how their child looks, and the ones that paint on their own.
 
 > The lower-case functions in the examples (`themed`, `colored`, `tile`, and shapes such as `squareIcon`) are small helpers in [internal/catalog/helpers.go](../../../internal/catalog/helpers.go); `themed` is a `basic.Builder` that reads `basic.ThemeOf(ctx)`. `core.Widget` and `core.BuildContext` in the examples are the same types as `gowaku.Widget` and `gowaku.BuildContext`.
 
-[basic.Opacity](#basicopacity) · [basic.Blend](#basicblend) · [basic.BackdropFilter](#basicbackdropfilter) · [basic.ImageFiltered](#basicimagefiltered) · [basic.ShaderMask](#basicshadermask) · [basic.Transform](#basictransform) · [basic.Translate](#basictranslate) · [basic.ClipRRect](#basiccliprrect) · [basic.Scale](#basicscale) · [control.CustomPaint](#controlcustompaint) · [basic.RepaintBoundary](#basicrepaintboundary) · [interact.FocusRing](#interactfocusring)
+[basic.Opacity](#basicopacity) · [basic.Blend](#basicblend) · [basic.BackdropFilter](#basicbackdropfilter) · [basic.ImageFiltered](#basicimagefiltered) · [basic.ShaderMask](#basicshadermask) · [basic.Transform](#basictransform) · [basic.Translate](#basictranslate) · [basic.ClipRRect](#basiccliprrect) · [basic.Scale](#basicscale) · [basic.Zoom](#basiczoom) · [control.CustomPaint](#controlcustompaint) · [basic.RepaintBoundary](#basicrepaintboundary) · [interact.FocusRing](#interactfocusring)
 
 ## basic.Opacity
 
@@ -202,6 +202,26 @@ basic.Row{Size: layout.MainMin, Spacing: theme.Space24, Children: []core.Widget{
 ```
 
 API: [`basic.Scale`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/basic#Scale)
+
+## basic.Zoom
+
+Draws its child at `Factor` times its size. The child is laid out in a window 1/`Factor` the size, and its `MediaQuery` says so; an `Overlay` inside it draws menus, tooltips and dialogs at the same scale.
+
+Package: [`github.com/bankai-tensei/gowaku/widgets/basic`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/basic)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../img/basic-zoom-dark.png">
+  <img src="../img/basic-zoom-light.png" alt="basic.Zoom" width="256">
+</picture>
+
+```go
+basic.Row{Size: layout.MainMin, Spacing: theme.Space24, Children: []core.Widget{
+	tile("1.0", 80, 48),
+	basic.Zoom{Factor: 1.5, Child: tile("1.5", 80, 48)},
+}}
+```
+
+API: [`basic.Zoom`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/basic#Zoom)
 
 ## control.CustomPaint
 
