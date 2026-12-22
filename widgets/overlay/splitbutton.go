@@ -5,6 +5,7 @@ import (
 	"github.com/bankai-tensei/gowaku/icons"
 	"github.com/bankai-tensei/gowaku/layout"
 	"github.com/bankai-tensei/gowaku/paint"
+	"github.com/bankai-tensei/gowaku/semantics"
 	"github.com/bankai-tensei/gowaku/widgets/basic"
 	"github.com/bankai-tensei/gowaku/widgets/control"
 )
@@ -25,7 +26,7 @@ const splitButtonGap = 1
 // behaves as that of ShowMenuBelow; opened with Enter or Space, it puts the
 // focus on its first item.
 type SplitButton struct {
-	core.StatelessBase
+	core.StatefulBase
 	Label string
 	Icon  *paint.Path
 	// HideLabel draws Icon alone, in a square; Label stays the name for a
@@ -45,8 +46,23 @@ type SplitButton struct {
 	Tooltip string
 }
 
-// Build implements core.StatelessWidget.
-func (b SplitButton) Build(ctx core.BuildContext) core.Widget {
+// CreateState implements core.StatefulWidget.
+func (SplitButton) CreateState() core.State { return &splitButtonState{} }
+
+type splitButtonState struct {
+	core.StateBase
+	open bool // the menu is open
+}
+
+func (s *splitButtonState) setOpen(open bool) {
+	if s.Mounted() {
+		s.SetState(func() { s.open = open })
+	}
+}
+
+// Build implements core.State.
+func (s *splitButtonState) Build(ctx core.BuildContext) core.Widget {
+	b := s.Widget().(SplitButton)
 	tip := b.Tooltip
 	if tip == "" && b.HideLabel && b.Icon != nil {
 		tip = b.Label
@@ -67,13 +83,18 @@ func (b SplitButton) Build(ctx core.BuildContext) core.Widget {
 			// ctx is that of the pair, so that the menu lines up with its left.
 			ro := ctx.RenderObject()
 			v, ok := ro.(interface{ FocusVisible() bool })
-			ShowMenuBelow(ctx, ro, b.Items, ok && v.FocusVisible())
+			ShowMenuBelowClosed(ctx, ro, b.Items, ok && v.FocusVisible(), func() { s.setOpen(false) })
+			s.setOpen(true)
 		}
+	}
+	state := semantics.Collapsed
+	if s.open {
+		state = semantics.Expanded
 	}
 	return basic.Row{Size: layout.MainMin, Cross: layout.CrossCenter, Spacing: splitButtonGap, Children: []core.Widget{
 		main,
 		Tooltip{Message: more, Child: control.Button{
-			Label: more, Icon: icons.ChevronDown(), HideLabel: true, Style: b.Style, Size: b.Size, OnPress: open,
+			Label: more, Icon: icons.ChevronDown(), HideLabel: true, Style: b.Style, Size: b.Size, OnPress: open, State: state,
 		}},
 	}}
 }

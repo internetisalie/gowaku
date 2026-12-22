@@ -95,6 +95,8 @@ type toolbarState struct {
 	// refs are the focus objects of the buttons, the … button last.
 	refs []*layout.RenderFocus
 	more *paint.Path
+	// menuOpen is set while the menu of the … button is open.
+	menuOpen bool
 }
 
 // CreateState implements core.StatefulWidget.
@@ -259,7 +261,14 @@ func (s *toolbarState) openOverflow(keyboard bool) {
 		return
 	}
 	ctx := s.Context()
-	overlay.ShowMenuBelow(ctx, r, menu, keyboard)
+	overlay.ShowMenuBelowClosed(ctx, r, menu, keyboard, func() { s.setMenuOpen(false) })
+	s.setMenuOpen(true)
+}
+
+func (s *toolbarState) setMenuOpen(open bool) {
+	if s.Mounted() {
+		s.SetState(func() { s.menuOpen = open })
+	}
 }
 
 // Build implements core.State.
@@ -293,8 +302,12 @@ func (s *toolbarState) Build(ctx core.BuildContext) core.Widget {
 		}
 		children = append(children, toolbarSlot{kind: kind, child: child})
 	}
+	state := semantics.Collapsed
+	if s.menuOpen {
+		state = semantics.Expanded
+	}
 	children = append(children, toolbarSlot{child: toolbarButton{
-		label: basic.StringsOf(ctx).More, icon: s.more, enabled: true,
+		label: basic.StringsOf(ctx).More, icon: s.more, enabled: true, state: state,
 		tabStop: s.current == n, ref: &s.refs[n], onKey: s.key,
 		onPress: func(keyboard bool) {
 			s.moveStop(len(s.Widget().(Toolbar).Items))
@@ -346,6 +359,8 @@ type toolbarButton struct {
 	checkable bool
 	checked   bool
 	shortcut  string
+	// state is added to what a screen reader is told of the button.
+	state semantics.State
 	// tabStop makes the button the one Tab comes to.
 	tabStop bool
 	ref     **layout.RenderFocus
@@ -408,11 +423,11 @@ func (s *toolbarButtonState) Build(ctx core.BuildContext) core.Widget {
 		box.Padding = geom.Insets{}
 		box.Child = basic.Center{Child: basic.Icon{Path: b.icon, Size: toolbarIcon, Color: tint}}
 	}
-	sem := interact.Semantics{Role: semantics.RoleButton, Label: b.label, Shortcut: b.shortcut}
+	sem := interact.Semantics{Role: semantics.RoleButton, Label: b.label, Shortcut: b.shortcut, State: b.state}
 	if b.checkable {
 		sem.Role, sem.Value = semantics.RoleCheckbox, "unchecked"
 		if b.checked {
-			sem.State, sem.Value = semantics.Checked, "checked"
+			sem.State, sem.Value = b.state|semantics.Checked, "checked"
 		}
 	}
 	body := s.Ring(th.Radius.Control, c.AccentInk, box)

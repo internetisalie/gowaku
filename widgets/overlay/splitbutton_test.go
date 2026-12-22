@@ -110,3 +110,32 @@ func TestSplitButton_TooltipOfTheButton(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitButton_ChevronReportsTheMenu(t *testing.T) {
+	tt := mountSplitButton(t, overlay.SplitButton{Label: "Save", OnPress: func() {}, MenuLabel: "Options",
+		Items: []overlay.MenuItem{{Action: interact.Action{Label: "Save As", OnInvoke: func() {}}}}})
+	check := func(when string, want semantics.State) {
+		t.Helper()
+		for label, want := range map[string]semantics.State{"Options": want, "Save": 0} {
+			n, ok := tt.FindRole(semantics.RoleButton, label)
+			if !ok {
+				t.Fatalf("%s: no button %s:\n%s", when, label, tt.Dump())
+			}
+			if got := n.State & (semantics.Expanded | semantics.Collapsed); got != want {
+				t.Errorf("%s: %s reports %v, want %v", when, label, got, want)
+			}
+		}
+	}
+	check("at first", semantics.Collapsed)
+	tt.Tap("Options")
+	tt.Settle()
+	check("with the menu open", semantics.Expanded)
+	tt.Key(input.KeyEscape, 0)
+	tt.Settle()
+	check("after Escape", semantics.Collapsed)
+	tt.Tap("Options")
+	tt.Settle()
+	tt.Tap("Save As")
+	tt.Settle()
+	check("after a choice", semantics.Collapsed)
+}

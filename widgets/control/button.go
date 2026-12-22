@@ -93,6 +93,9 @@ type Button struct {
 	// Hint is what a screen reader says after the label, for a button whose
 	// label alone is not enough, such as one 削除 on every row of a list.
 	Hint string
+	// State is added to what a screen reader is told of the button:
+	// semantics.Expanded or semantics.Collapsed for one that opens a menu.
+	State semantics.State
 	// Autofocus gives the button the keyboard when it first appears, also in a
 	// dialog, so that Enter and Space press it: use it on the safe answer of a
 	// dialog, such as Cancel beside a ButtonDanger. A button that is disabled
@@ -204,7 +207,7 @@ func (s *buttonState) Build(ctx core.BuildContext) core.Widget {
 		}}
 	}
 	body := s.Ring(th.Radius.Control, th.Color.AccentInk, box)
-	return s.Wrap(interact.Semantics{Role: semantics.RoleButton, Label: b.Label, Hint: b.Hint}, enabled, b.OnPress, body)
+	return s.Wrap(interact.Semantics{Role: semantics.RoleButton, Label: b.Label, Hint: b.Hint, State: b.State}, enabled, b.OnPress, body)
 }
 
 // Checkbox shows Value and asks for the opposite through OnChange. Without
