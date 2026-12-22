@@ -105,8 +105,20 @@ func (e *Entry) Remove() {
 func (s *Host) Build(core.BuildContext) core.Widget {
 	children := make([]core.Widget, 0, len(s.entries)+1)
 	children = append(children, s.Widget().(Overlay).Child)
+	// The toasts come last, over a dialog whenever it opened, so that a toast
+	// takes its own presses and only a press elsewhere reaches the dialog's
+	// scrim. Only the toasts take the pointer in their entry.
+	var toasts *Entry
+	if s.toasts != nil {
+		toasts = s.toasts.entry
+	}
 	for _, e := range s.entries {
-		children = append(children, core.Keyed(e, overlayEntry{entry: e}))
+		if e != toasts {
+			children = append(children, core.Keyed(e, overlayEntry{entry: e}))
+		}
+	}
+	if toasts != nil && slices.Contains(s.entries, toasts) {
+		children = append(children, core.Keyed(toasts, overlayEntry{entry: toasts}))
 	}
 	return core.Inherited[*Host]{Value: s, Child: basic.Stack{Fit: layout.StackExpand, Children: children}}
 }

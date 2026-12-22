@@ -325,3 +325,142 @@ func BenchmarkPaint_SplitPane(b *testing.B) {
 		tree.Paint(&cv)
 	}
 }
+
+func TestSplitPane_FromEndSizesSecondInPixels(t *testing.T) {
+	var ended []float32
+	r := newSplitRig(t, SplitPane{FromEnd: true, Position: 120, MinFirst: 50, OnChangeEnd: func(v float32) { ended = append(ended, v) }})
+	if r.first() != 280 {
+		t.Fatalf("a second pane of 120 leaves the first 280: %v", r.first())
+	}
+	// The window shrinks by 100: the second keeps its size.
+	wtest.Ops(r.tree, geom.Size{W: 301, H: 300})
+	if r.first() != 180 {
+		t.Errorf("the second keeps 120 when the window shrinks: first %v", r.first())
+	}
+	wtest.Ops(r.tree, splitScreen)
+	at := geom.Offset{X: 280, Y: 50}
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerMove, Pos: at})
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerDown, Pos: at, Time: 1})
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerMove, Pos: geom.Offset{X: 250, Y: 60}})
+	r.render()
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerUp, Pos: geom.Offset{X: 250, Y: 60}})
+	r.render()
+	if r.first() != 250 {
+		t.Errorf("the divider follows the pointer: %v", r.first())
+	}
+	if got := r.positions[len(r.positions)-1]; got != 150 {
+		t.Errorf("OnChange reports the size of the second: %v", r.positions)
+	}
+	if len(ended) != 1 || ended[0] != 150 {
+		t.Errorf("OnChangeEnd reported %v, want [150]", ended)
+	}
+}
+
+func TestSplitPane_DragEndReportsOnlyADragThatMoved(t *testing.T) {
+	var ended []float32
+	r := newSplitRig(t, SplitPane{Position: 100, Pixels: true, OnChangeEnd: func(v float32) { ended = append(ended, v) }})
+	at := geom.Offset{X: 100, Y: 50}
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerMove, Pos: at})
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerDown, Pos: at, Time: 1})
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerUp, Pos: at})
+	r.render()
+	if len(ended) != 0 {
+		t.Errorf("a press without a move reported %v", ended)
+	}
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerDown, Pos: at, Time: 1000})
+	for _, x := range []float32{120, 140} {
+		r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerMove, Pos: geom.Offset{X: x, Y: 50}})
+		r.render()
+	}
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerUp, Pos: geom.Offset{X: 140, Y: 50}})
+	r.render()
+	if len(ended) != 1 || ended[0] != 140 {
+		t.Errorf("a drag reports once, at its end: %v (%d changes)", ended, len(r.positions))
+	}
+}
+
+func TestSplitPane_MaximumSizes(t *testing.T) {
+	cases := []struct {
+		name string
+		p    SplitPane
+		want float32
+	}{
+		{"MaxFirst", SplitPane{Position: 0.9, MaxFirst: 150}, 150},
+		{"MaxSecond", SplitPane{Position: 0.1, MaxSecond: 250}, 150},
+		{"MaxSecond from the end", SplitPane{FromEnd: true, Position: 300, MaxSecond: 200}, 200},
+		{"within the limits", SplitPane{Position: 0.5, MaxFirst: 300, MaxSecond: 300}, 200},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newSplitRig(t, tc.p)
+			want := tc.want
+			if tc.p.FromEnd {
+				want = 400 - want
+			}
+			if r.first() != want {
+				t.Errorf("first is %v, want %v", r.first(), want)
+			}
+		})
+	}
+}
+
+func TestSplitPane_FromEndDoubleClickGoesToTheMiddle(t *testing.T) {
+	var ended []float32
+	r := newSplitRig(t, SplitPane{FromEnd: true, Position: 120, MinSecond: 50, OnChangeEnd: func(v float32) { ended = append(ended, v) }})
+	at := geom.Offset{X: 280, Y: 50}
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerDown, Pos: at, Time: 1000})
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerUp, Pos: at, Time: 1010})
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerDown, Pos: at, Time: 1100})
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerUp, Pos: at, Time: 1110})
+	r.render()
+	if r.first() != 200 {
+		t.Errorf("a double click puts the divider in the middle: first %v", r.first())
+	}
+	if len(ended) != 1 || ended[0] != 200 {
+		t.Errorf("the reset reports its end: %v", ended)
+	}
+}
+
+func TestSplitPane_KeysReportTheEndOfTheirChange(t *testing.T) {
+	var ended []float32
+	r := newSplitRig(t, SplitPane{Position: 100, Pixels: true, OnChangeEnd: func(v float32) { ended = append(ended, v) }})
+	r.divider()
+	r.tree.DispatchKey(core.KeyEvent{Key: input.KeyTab})
+	r.Key(input.KeyRight)
+	r.Key(input.KeyEnd)
+	if len(ended) != 2 || ended[0] != 100+splitKeyStep || ended[1] != 400 {
+		t.Errorf("each key reports where it left the divider: %v", ended)
+	}
+}
+
+// The fold of a pane depends on its minimum size, not on a maximum of the other.
+func TestSplitPane_FoldIgnoresTheMaximumOfTheOther(t *testing.T) {
+	r := newSplitRig(t, SplitPane{Position: 150, Pixels: true, MinFirst: 40, MaxSecond: 300, Collapsible: SplitCollapseFirst})
+	at := geom.Offset{X: 150, Y: 50}
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerMove, Pos: at})
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerDown, Pos: at, Time: 1})
+	// First would be 30: past the maximum of Second (so it stops at 100), but
+	// not past half of its own minimum of 40.
+	r.tree.DispatchPointer(core.PointerEvent{Kind: core.PointerMove, Pos: geom.Offset{X: 30, Y: 60}})
+	r.render()
+	if r.first() != 100 || len(r.folds) != 0 {
+		t.Errorf("first is %v, folds %v: want it held at 100 and not folded", r.first(), r.folds)
+	}
+}
+
+func TestSplitPane_HideFoldedTakesTheDividerAway(t *testing.T) {
+	for _, hide := range []bool{false, true} {
+		r := newSplitRig(t, SplitPane{Collapsible: SplitCollapseSecond, Collapsed: true, HideFolded: hide})
+		sep := r.divider()
+		if hide {
+			if sep != nil {
+				t.Errorf("HideFolded: a folded pane leaves a divider: %v", sep)
+			}
+			if r.first() != 401 {
+				t.Errorf("HideFolded: the first pane gets all the room: %v", r.first())
+			}
+		} else if sep == nil {
+			t.Errorf("without HideFolded the divider stays")
+		}
+	}
+}

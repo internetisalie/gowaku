@@ -75,9 +75,18 @@ type SplitPane struct {
 	// Default is where a double click puts the divider, in the unit of
 	// Position. Zero selects the middle.
 	Default float32
+	// FromEnd makes Position and Default the size of Second, in logical
+	// pixels, in place of that of First: a panel at the right or bottom edge
+	// keeps its width when the window resizes. Pixels is implied, and OnChange
+	// and OnChangeEnd report the size of Second.
+	FromEnd bool
 	// MinFirst and MinSecond are the smallest sizes of the panes, in logical
 	// pixels.
 	MinFirst, MinSecond float32
+	// MaxFirst and MaxSecond are the largest sizes of the panes, in logical
+	// pixels. Zero is no limit. A limit that cannot hold with the others, as a
+	// maximum below the other pane's minimum, gives way.
+	MaxFirst, MaxSecond float32
 	// Collapsible names the pane that Enter, or a drag past half its minimum
 	// size, folds away.
 	Collapsible SplitCollapse
@@ -88,6 +97,15 @@ type SplitPane struct {
 	Label string
 	// OnChange reports the new position, in the unit of Position.
 	OnChange func(position float32)
+	// OnChangeEnd reports the position once a change the user made is over,
+	// so that a caller can save it, not at every step: when a drag of the
+	// divider that moved it ends, after a key, a screen reader's step or value
+	// that moved it, and after a double click that put it back at Default.
+	OnChangeEnd func(position float32)
+	// HideFolded takes the divider away while a pane is folded, so that it
+	// cannot be seen, dragged or focused: the pane that is left fills the
+	// room, as if there were no split. Only Collapsed brings the pane back.
+	HideFolded bool
 	// OnCollapse reports that the pane was folded or unfolded.
 	OnCollapse func(collapsed bool)
 }
@@ -102,7 +120,9 @@ type splitPaneState struct {
 	// grip is the size of First when a drag started.
 	grip     float32
 	dragging bool
-	layout   *renderSplit
+	// dragMoved says that the drag changed the position.
+	dragMoved bool
+	layout    *renderSplit
 }
 
 // CreateState implements core.StatefulWidget.
@@ -143,9 +163,9 @@ func (s *splitPaneState) Build(ctx core.BuildContext) core.Widget {
 	}
 	sem := interact.Semantics{
 		Role: semantics.RoleSeparator, Label: label,
-		OnIncrease: func() { s.moveBy(splitKeyStep) },
-		OnDecrease: func() { s.moveBy(-splitKeyStep) },
-		OnSetValue: func(_ string, number float64) { s.setPercent(float32(number)) },
+		OnIncrease: func() { s.moveBy(splitKeyStep); s.changeEnd() },
+		OnDecrease: func() { s.moveBy(-splitKeyStep); s.changeEnd() },
+		OnSetValue: func(_ string, number float64) { s.setPercent(float32(number)); s.changeEnd() },
 	}
 	if r := s.layout; r != nil && r.room > 0 {
 		sem.Range = semantics.Range{
@@ -160,6 +180,7 @@ func (s *splitPaneState) Build(ctx core.BuildContext) core.Widget {
 		sem.OnExpand = func() { s.collapse(false) }
 		sem.OnCollapse = func() { s.collapse(true) }
 	}
+	var handle core.Widget
 	sem.Child = interact.Focus{
 		Enabled:       true,
 		OnKey:         s.key,
@@ -174,17 +195,21 @@ func (s *splitPaneState) Build(ctx core.BuildContext) core.Widget {
 			OnReset: s.reset,
 		},
 	}
+	handle = sem
+	if w.HideFolded {
+		handle = kit.PaneSlot{Child: sem}
+	}
 	collapsed := SplitCollapseNone
 	if s.collapsed {
 		collapsed = w.Collapsible
 	}
 	return splitLayout{
-		axis: w.Axis, position: s.position, pixels: w.Pixels, def: w.Default,
-		minFirst: w.MinFirst, minSecond: w.MinSecond, collapsed: collapsed,
+		axis: w.Axis, position: s.position, pixels: w.Pixels || w.FromEnd, fromEnd: w.FromEnd, hideFolded: w.HideFolded, def: w.Default,
+		minFirst: w.MinFirst, minSecond: w.MinSecond, maxFirst: w.MaxFirst, maxSecond: w.MaxSecond, collapsed: collapsed,
 		ref: &s.layout, onLayout: s.laidOut,
 		children: [3]core.Widget{
 			kit.PaneSlot{Child: orEmpty(w.First)},
-			sem,
+			handle,
 			kit.PaneSlot{Child: orEmpty(w.Second)},
 		},
 	}
@@ -217,15 +242,19 @@ func (s *splitPaneState) key(e *core.KeyEvent) bool {
 	switch e.Key {
 	case back:
 		s.moveBy(-splitKeyStep)
+		s.changeEnd()
 	case forth:
 		s.moveBy(splitKeyStep)
+		s.changeEnd()
 	case input.KeyHome:
 		if r != nil {
 			s.setFirst(r.lo, true)
+			s.changeEnd()
 		}
 	case input.KeyEnd:
 		if r != nil {
 			s.setFirst(r.hi, true)
+			s.changeEnd()
 		}
 	case input.KeyEnter:
 		if w.Collapsible == SplitCollapseNone || e.Repeat {
@@ -253,17 +282,34 @@ func (s *splitPaneState) setPercent(p float32) {
 }
 
 func (s *splitPaneState) dragStart() {
-	s.dragging = true
+	s.dragging, s.dragMoved = true, false
 	if r := s.layout; r != nil {
 		s.grip = r.first
 	}
 	kit.Rebuild(&s.StateBase)
 }
 
-func (s *splitPaneState) drag(delta float32) { s.setFirst(s.grip+delta, false) }
+// changeEnd reports the end of a change by the user.
+func (s *splitPaneState) changeEnd() {
+	if w := s.Widget(); w.OnChangeEnd != nil {
+		w.OnChangeEnd(s.position)
+	}
+}
+
+func (s *splitPaneState) drag(delta float32) {
+	before := s.position
+	s.setFirst(s.grip+delta, false)
+	if s.position != before {
+		s.dragMoved = true
+	}
+}
 
 func (s *splitPaneState) dragEnd() {
 	s.dragging = false
+	if s.dragMoved {
+		s.dragMoved = false
+		s.changeEnd()
+	}
 	kit.Rebuild(&s.StateBase)
 }
 
@@ -280,9 +326,11 @@ func (s *splitPaneState) setFirst(px float32, exact bool) {
 	if !exact {
 		switch w.Collapsible {
 		case SplitCollapseFirst:
-			fold = px < r.lo/2 || (r.lo == 0 && px <= 0)
+			least := min(r.minFirst, r.room)
+			fold = px < least/2 || (least == 0 && px <= 0)
 		case SplitCollapseSecond:
-			fold = r.room-px < (r.room-r.hi)/2 || (r.hi == r.room && px >= r.room)
+			least := min(r.minSecond, r.room)
+			fold = r.room-px < least/2 || (least == 0 && px >= r.room)
 		}
 	} else {
 		fold = false
@@ -326,7 +374,7 @@ func (s *splitPaneState) reset() {
 	pos := w.Default
 	if pos <= 0 {
 		pos = 0.5
-		if w.Pixels {
+		if w.Pixels || w.FromEnd {
 			pos = 0
 			if r := s.layout; r != nil {
 				pos = geom.Floor32(r.room/2 + 0.5)
@@ -339,6 +387,9 @@ func (s *splitPaneState) reset() {
 	if changed && w.OnChange != nil {
 		w.OnChange(pos)
 	}
+	if changed {
+		s.changeEnd()
+	}
 	kit.Rebuild(&s.StateBase)
 }
 
@@ -346,8 +397,10 @@ func (s *splitPaneState) reset() {
 type splitLayout struct {
 	axis                layout.Axis
 	position, def       float32
-	pixels              bool
+	pixels, fromEnd     bool
+	hideFolded          bool
 	minFirst, minSecond float32
+	maxFirst, maxSecond float32
 	collapsed           SplitCollapse
 	ref                 **renderSplit
 	onLayout            func()
@@ -368,8 +421,10 @@ func (l splitLayout) CreateRenderObject() core.RenderObject {
 func (l splitLayout) UpdateRenderObject(ro core.RenderObject) {
 	r := ro.(*renderSplit)
 	if r.axis != l.axis || r.position != l.position || r.pixels != l.pixels || r.def != l.def ||
+		r.fromEnd != l.fromEnd || r.hideFolded != l.hideFolded || r.maxFirst != l.maxFirst || r.maxSecond != l.maxSecond ||
 		r.minFirst != l.minFirst || r.minSecond != l.minSecond || r.collapsed != l.collapsed {
 		r.axis, r.position, r.pixels, r.def = l.axis, l.position, l.pixels, l.def
+		r.fromEnd, r.hideFolded, r.maxFirst, r.maxSecond = l.fromEnd, l.hideFolded, l.maxFirst, l.maxSecond
 		r.minFirst, r.minSecond, r.collapsed = l.minFirst, l.minSecond, l.collapsed
 		r.MarkNeedsLayout()
 	}
@@ -393,8 +448,10 @@ type renderSplit struct {
 	core.RenderBase
 	axis                layout.Axis
 	position, def       float32
-	pixels              bool
+	pixels, fromEnd     bool
+	hideFolded          bool
 	minFirst, minSecond float32
+	maxFirst, maxSecond float32
 	collapsed           SplitCollapse
 	children            []core.RenderObject
 	// onLayout reports a layout that changed room or first.
@@ -418,6 +475,9 @@ func (r *renderSplit) ChildAt(i int) core.RenderObject { return r.children[i] }
 
 // toPosition turns a size of First into the unit of Position.
 func (r *renderSplit) toPosition(px float32) float32 {
+	if r.fromEnd {
+		return r.room - px
+	}
 	if r.pixels || r.room <= 0 {
 		return px
 	}
@@ -433,6 +493,8 @@ func (r *renderSplit) want() float32 {
 	switch {
 	case pos <= 0:
 		return r.room / 2
+	case r.fromEnd:
+		return r.room - pos
 	case r.pixels:
 		return pos
 	}
@@ -456,9 +518,21 @@ func (r *renderSplit) Layout(c geom.Constraints) geom.Size {
 			cross = max(cross, r.acrossOf(sz))
 		}
 	}
-	r.room = max(main-kit.DividerThickness, 0)
+	// A folded pane with no divider leaves the other all of the room.
+	hidden := r.hideFolded && r.collapsed != SplitCollapseNone
+	thick := float32(kit.DividerThickness)
+	if hidden {
+		thick = 0
+	}
+	r.room = max(main-thick, 0)
 	r.lo = min(r.minFirst, r.room)
+	if r.maxSecond > 0 {
+		r.lo = max(r.lo, min(r.room-r.maxSecond, r.room))
+	}
 	r.hi = max(r.room-r.minSecond, r.lo)
+	if r.maxFirst > 0 {
+		r.hi = max(min(r.hi, r.maxFirst), r.lo)
+	}
 	r.first = geom.Floor32(geom.Clamp32(r.want(), r.lo, r.hi) + 0.5)
 	switch r.collapsed {
 	case SplitCollapseFirst:
@@ -472,8 +546,13 @@ func (r *renderSplit) Layout(c geom.Constraints) geom.Size {
 	core.LayoutChild(first, r.tight(r.first, cross))
 	first.SetOffset(geom.Offset{})
 	core.LayoutChild(second, r.tight(r.room-r.first, cross))
-	second.SetOffset(r.at(r.first + kit.DividerThickness))
+	second.SetOffset(r.at(r.first + thick))
 	handle := r.children[1]
+	if hidden {
+		r.slot(1).Folded = true
+	} else if r.hideFolded {
+		r.slot(1).Folded = false
+	}
 	core.LayoutChild(handle, r.tight(kit.SplitHit, cross))
 	handle.SetOffset(r.at(r.first - (kit.SplitHit-kit.DividerThickness)/2))
 	if seen := [2]float32{r.room, r.first}; seen != r.reported {
