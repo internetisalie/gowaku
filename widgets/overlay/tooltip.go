@@ -38,7 +38,9 @@ const (
 // on to another control within a second of a tooltip shows the next one without
 // the wait. The label sits below the child, or above it near the bottom of the
 // window, and goes away when the pointer leaves, on a press or a turn of the
-// wheel, and on Escape.
+// wheel, and on Escape. With Beside it sits to the right of the child instead,
+// or to the left where there is no room on the right, so that it covers none of
+// the controls stacked below the child.
 //
 // Assistive technology gets Message as the description of the child's first
 // node, and as a tooltip while the label shows. A Tooltip with no Message shows
@@ -49,6 +51,9 @@ type Tooltip struct {
 	core.StatefulBase
 	Message string
 	Child   core.Widget
+	// Beside places the label next to the child, centered on its height,
+	// instead of below it.
+	Beside bool
 }
 
 // tooltipWarmth is what the tooltips of a window share, to know whether one
@@ -89,6 +94,7 @@ type tooltipState struct {
 	// and message the text of the last build, which outlives the State.
 	anchor  geom.Rect
 	message string
+	beside  bool
 }
 
 // CreateState implements core.StatefulWidget.
@@ -122,7 +128,7 @@ func (s *tooltipState) Build(ctx core.BuildContext) core.Widget {
 	if o, ok := core.Lookup[*Host](ctx); ok {
 		s.overlay = o
 	}
-	s.message = t.Message
+	s.message, s.beside = t.Message, t.Beside
 	return tooltipTarget{
 		ref:      &s.target,
 		message:  t.Message,
@@ -329,7 +335,7 @@ func (s *tooltipBubbleState) Build(ctx core.BuildContext) core.Widget {
 	if message == "" {
 		return basic.SizedBox{}
 	}
-	return tooltipPlace{anchor: s.owner.anchor, child: basic.Opacity{
+	return tooltipPlace{anchor: s.owner.anchor, beside: s.owner.beside, child: basic.Opacity{
 		Opacity: geom.Clamp32(s.controller.Value(), 0, 1),
 		Child: tooltipLabel{message: message, child: basic.Container{
 			Color:   th.Color.Raised,
@@ -428,6 +434,7 @@ func (r *renderTooltipTarget) Semantics(sb *core.SemanticsBuilder) {
 // tooltipPlace is the widget of renderTooltipPlace.
 type tooltipPlace struct {
 	anchor geom.Rect
+	beside bool
 	child  core.Widget
 }
 
@@ -436,14 +443,14 @@ func (tooltipPlace) Key() core.Key { return nil }
 
 // CreateRenderObject implements core.RenderWidget.
 func (p tooltipPlace) CreateRenderObject() core.RenderObject {
-	return &renderTooltipPlace{anchor: p.anchor}
+	return &renderTooltipPlace{anchor: p.anchor, beside: p.beside}
 }
 
 // UpdateRenderObject implements core.RenderWidget.
 func (p tooltipPlace) UpdateRenderObject(ro core.RenderObject) {
 	r := ro.(*renderTooltipPlace)
-	if r.anchor != p.anchor {
-		r.anchor = p.anchor
+	if r.anchor != p.anchor || r.beside != p.beside {
+		r.anchor, r.beside = p.anchor, p.beside
 		r.MarkNeedsLayout()
 	}
 }
@@ -452,11 +459,13 @@ func (p tooltipPlace) UpdateRenderObject(ro core.RenderObject) {
 func (p tooltipPlace) ChildWidget() core.Widget { return p.child }
 
 // renderTooltipPlace fills the overlay and centers its child below anchor, or
-// above it when there is no room below, inside the window. The pointer goes
-// through it.
+// above it when there is no room below, inside the window. Beside, it puts the
+// child to the right of anchor, or to the left when there is no room on the
+// right, centered on the height of anchor. The pointer goes through it.
 type renderTooltipPlace struct {
 	layout.RenderProxy
 	anchor geom.Rect
+	beside bool
 }
 
 // Layout implements core.RenderObject.
@@ -474,7 +483,13 @@ func (r *renderTooltipPlace) Layout(c layout.Constraints) geom.Size {
 	a := r.anchor
 	x := a.X + (a.W-csz.W)/2
 	y := a.Y + a.H + tooltipGap
-	if y+csz.H > sz.H-tooltipEdge && a.Y-tooltipGap-csz.H >= tooltipEdge {
+	if r.beside {
+		x = a.X + a.W + tooltipGap
+		if x+csz.W > sz.W-tooltipEdge && a.X-tooltipGap-csz.W >= tooltipEdge {
+			x = a.X - tooltipGap - csz.W
+		}
+		y = a.Y + (a.H-csz.H)/2
+	} else if y+csz.H > sz.H-tooltipEdge && a.Y-tooltipGap-csz.H >= tooltipEdge {
 		y = a.Y - tooltipGap - csz.H
 	}
 	x = geom.Clamp32(x, tooltipEdge, max(sz.W-tooltipEdge-csz.W, tooltipEdge))
