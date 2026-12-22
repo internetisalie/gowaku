@@ -407,11 +407,18 @@ func (s *ScrollState) Wheel(notches float32) {
 // A Scroll takes all the room it is given, so its parent must bound both of its
 // lengths. A horizontal Scroll inside a vertical one, or a Scroll inside a
 // Column, panics unless a SizedBox or an Expanded gives it a size.
+//
+// Fit makes a Scroll only as long as its child until the child outgrows the
+// room, for a menu, a card or a dialog that hugs a short list and scrolls a
+// long one. Only the other length must be bounded then. In a Column with other
+// children, put it in a Flexible, which gives it what they leave.
 type Scroll struct {
 	core.StatefulBase
 	Horizontal bool
 	Reverse    bool
 	StickToEnd bool
+	// Fit makes the view no longer than Child, up to the room it is given.
+	Fit bool
 	// Controller, when not nil, lets code read and set the offset. A Scroll
 	// without one needs none.
 	Controller *ScrollController
@@ -452,7 +459,7 @@ func (s *scrollWidgetState) Dispose() {
 // Build implements core.State.
 func (s *scrollWidgetState) Build(core.BuildContext) core.Widget {
 	w := s.Widget().(Scroll)
-	view := Viewport{State: &s.ScrollState, horizontal: w.Horizontal, reverse: w.Reverse, Child: w.Child}
+	view := Viewport{State: &s.ScrollState, horizontal: w.Horizontal, reverse: w.Reverse, fit: w.Fit, Child: w.Child}
 	return ScrollFrame{Axis: view.axis(), Reverse: w.Reverse, State: &s.ScrollState, View: view}
 }
 
@@ -462,6 +469,7 @@ type Viewport struct {
 	State      *ScrollState
 	horizontal bool
 	reverse    bool
+	fit        bool
 	Child      core.Widget
 }
 
@@ -480,6 +488,7 @@ func (v Viewport) CreateRenderObject() core.RenderObject {
 	r := &layout.RenderViewport{
 		Axis:       v.axis(),
 		Reverse:    v.reverse,
+		Fit:        v.fit,
 		Position:   &v.State.Offset,
 		OnScroll:   v.State.Wheel,
 		OnJump:     v.State.jumpTo,
@@ -493,8 +502,8 @@ func (v Viewport) CreateRenderObject() core.RenderObject {
 // UpdateRenderObject implements core.RenderWidget.
 func (v Viewport) UpdateRenderObject(ro core.RenderObject) {
 	r := ro.(*layout.RenderViewport)
-	if r.Axis != v.axis() || r.Reverse != v.reverse {
-		r.Axis, r.Reverse = v.axis(), v.reverse
+	if r.Axis != v.axis() || r.Reverse != v.reverse || r.Fit != v.fit {
+		r.Axis, r.Reverse, r.Fit = v.axis(), v.reverse, v.fit
 		r.MarkNeedsLayout()
 	}
 }

@@ -463,8 +463,8 @@ func Entries() []Entry {
 		},
 		{
 			Name: "basic.Scroll", Category: "layout", Scene: sceneBasicScroll,
-			JA: "自分より大きい子を、ホイールとスクロールバーで動かして表示する。親が大きさを制約する必要がある。`Reverse` を指定すると右端（縦方向では下端）から始まり、長い縦書きの文章が最初の列から見える。`ScrollController` でコードから位置を読み書きできる。",
-			EN: "Shows a child larger than itself, moved by the wheel and a scroll bar. Its parent must bound its size. `Reverse` starts it at the right end, or the bottom, so that a long vertical text opens at its first column. A `ScrollController` reads and sets the offset from code.",
+			JA: "自分より大きい子を、ホイールとスクロールバーで動かして表示する。親が大きさを制約する必要がある。`Reverse` を指定すると右端（縦方向では下端）から始まり、長い縦書きの文章が最初の列から見える。`Fit` を指定すると、与えられた広さに収まるあいだは子と同じ長さになる。`ScrollController` でコードから位置を読み書きできる。",
+			EN: "Shows a child larger than itself, moved by the wheel and a scroll bar. Its parent must bound its size. `Reverse` starts it at the right end, or the bottom, so that a long vertical text opens at its first column. With `Fit` it is only as long as its child until the child outgrows the room. A `ScrollController` reads and sets the offset from code.",
 		},
 		{
 			Name: "basic.CustomLayout", Category: "layout", Scene: sceneBasicCustomLayout,

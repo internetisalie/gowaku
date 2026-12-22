@@ -45,6 +45,9 @@ type RenderViewport struct {
 	// and a child shorter than the view sits at it. The wheel still moves the
 	// content the way it turns.
 	Reverse bool
+	// Fit makes the view no longer than the child along the axis, up to the
+	// room it is given, which may then be unbounded.
+	Fit bool
 	// Position is the scroll offset, from the start of the scroll range.
 	Position *ScrollOffset
 	// OnScroll receives the wheel, in notches, positive toward the end of the
@@ -102,16 +105,20 @@ func (r *RenderViewport) place() {
 // along the axis. The view itself takes all the room it is given, so both
 // lengths must be bounded: a Scroll inside a Scroll of the other direction, or
 // inside a Row or Column along its axis, panics unless something such as a
-// SizedBox or an Expanded bounds it.
+// SizedBox or an Expanded bounds it. With Fit, the view is only as long as the
+// child where that is less, and the length along the axis may be unbounded.
 func (r *RenderViewport) Layout(c Constraints) geom.Size {
-	if c.MaxH >= geom.Inf {
+	if c.MaxH >= geom.Inf && (!r.Fit || r.Axis == Horizontal) {
 		panic(unboundedHeight[r.Axis])
 	}
-	if c.MaxW >= geom.Inf {
+	if c.MaxW >= geom.Inf && (!r.Fit || r.Axis == Vertical) {
 		panic(unboundedWidth[r.Axis])
 	}
 	sz := geom.Size{W: c.MaxW, H: c.MaxH}
 	if r.child == nil {
+		if r.Fit {
+			r.fit(&sz, geom.Size{})
+		}
 		return c.Constrain(sz)
 	}
 	inner := Constraints{MaxW: c.MaxW, MaxH: geom.Inf}
@@ -119,6 +126,9 @@ func (r *RenderViewport) Layout(c Constraints) geom.Size {
 		inner = Constraints{MaxW: geom.Inf, MaxH: c.MaxH}
 	}
 	content := core.LayoutChild(r.child, inner)
+	if r.Fit {
+		r.fit(&sz, content)
+	}
 	sz = c.Constrain(sz)
 	view, length := sz.H, content.H
 	if r.Axis == Horizontal {
@@ -133,6 +143,15 @@ func (r *RenderViewport) Layout(c Constraints) geom.Size {
 		r.OnMeasured(float64(view), float64(length))
 	}
 	return sz
+}
+
+// fit shortens sz to content along the axis.
+func (r *RenderViewport) fit(sz *geom.Size, content geom.Size) {
+	if r.Axis == Horizontal {
+		sz.W = min(sz.W, content.W)
+	} else {
+		sz.H = min(sz.H, content.H)
+	}
 }
 
 // ChildClip implements core.Clipper.

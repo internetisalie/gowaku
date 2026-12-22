@@ -354,7 +354,7 @@ API: [`basic.DecoratedBox`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/w
 
 ## basic.Scroll
 
-自分より大きい子を、ホイールとスクロールバーで動かして表示する。親が大きさを制約する必要がある。`Reverse` を指定すると右端（縦方向では下端）から始まり、長い縦書きの文章が最初の列から見える。`ScrollController` でコードから位置を読み書きできる。
+自分より大きい子を、ホイールとスクロールバーで動かして表示する。親が大きさを制約する必要がある。`Reverse` を指定すると右端（縦方向では下端）から始まり、長い縦書きの文章が最初の列から見える。`Fit` を指定すると、与えられた広さに収まるあいだは子と同じ長さになる。`ScrollController` でコードから位置を読み書きできる。
 
 パッケージ: [`github.com/bankai-tensei/gowaku/widgets/basic`](https://pkg.go.dev/github.com/bankai-tensei/gowaku/widgets/basic)
 
