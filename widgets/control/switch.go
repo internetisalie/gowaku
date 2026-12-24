@@ -379,6 +379,10 @@ type segmentedState struct {
 	core.StateBase
 	behavior.Control
 	plate motion.SpringValue
+	// pointed is the segment under the pointer, or -1.
+	pointed int
+	// glow is the hover fade of each segment. It grows as segments are pointed at.
+	glow []*motion.Value[float32]
 }
 
 // CreateState implements core.StatefulWidget.
@@ -387,6 +391,7 @@ func (SegmentedControl) CreateState() core.State { return &segmentedState{} }
 // InitState implements core.State.
 func (s *segmentedState) InitState() {
 	s.Attach(&s.StateBase)
+	s.pointed = -1
 	s.plate.Spring = motion.BouncySpring()
 	s.plate.OnChange = func() { kit.Rebuild(&s.StateBase) }
 	s.plate.Attach(&s.StateBase, float32(s.Widget().(SegmentedControl).Selected))
@@ -394,6 +399,11 @@ func (s *segmentedState) InitState() {
 
 // DidUpdateWidget implements core.State.
 func (s *segmentedState) DidUpdateWidget(core.Widget) {
+	if s.Widget().(SegmentedControl).OnChange == nil {
+		// Disabled, the control no longer hears the pointer leave.
+		s.pointed = -1
+	}
+	s.light()
 	if basic.ReduceMotionOf(s.Context()) {
 		s.plate.Jump(float32(s.Widget().(SegmentedControl).Selected))
 		return
@@ -405,6 +415,34 @@ func (s *segmentedState) DidUpdateWidget(core.Widget) {
 func (s *segmentedState) Dispose() {
 	s.Control.Dispose()
 	s.plate.Dispose()
+}
+
+// point follows the pointer to segment i, or off the control for -1.
+func (s *segmentedState) point(i int) {
+	if i == s.pointed {
+		return
+	}
+	s.pointed = i
+	s.light()
+	kit.Rebuild(&s.StateBase)
+}
+
+// light fades in the hover of the segment under the pointer, unless it is the
+// chosen one or takes no press, and fades out the others.
+func (s *segmentedState) light() {
+	w := s.Widget().(SegmentedControl)
+	segs := w.segments()
+	i := s.pointed
+	if i >= len(segs) || i == w.Selected || i >= 0 && segs[i].Disabled {
+		i = -1
+	}
+	for len(s.glow) <= i {
+		s.glow = append(s.glow, motion.Track(&s.Tint, 0, motion.LerpFloat))
+	}
+	for j, g := range s.glow {
+		g.Set(kit.OnOff(j == i))
+	}
+	s.Tint.Commit(kit.HoverDuration, motion.Linear)
 }
 
 func (s *segmentedState) key(e *core.KeyEvent) bool {
@@ -445,7 +483,7 @@ func (s *segmentedState) Build(ctx core.BuildContext) core.Widget {
 		if w.Style.Small {
 			body, weight = th.Text.Caption, th.Text.Caption
 		}
-		ink := motion.LerpColor(c.Ink2, c.Ink, s.Hot.Get())
+		ink := c.Ink2
 		switch {
 		case off:
 			ink = c.Ink3
@@ -493,8 +531,13 @@ func (s *segmentedState) Build(ctx core.BuildContext) core.Widget {
 	if w.Style.Plate != (geom.Color{}) {
 		plate = w.Style.Plate
 	}
+	grounds := make([]geom.Color, min(len(s.glow), len(segs)))
+	for i := range grounds {
+		grounds[i] = c.Fill.WithAlpha(c.Fill.A * s.glow[i].Get())
+	}
 	body := segmentedPaint{
-		plate: s.plate.Value(), track: track, color: plate, shadows: th.Color.Shadows(theme.LiftKnob),
+		grounds: grounds,
+		plate:   s.plate.Value(), track: track, color: plate, shadows: th.Color.Shadows(theme.LiftKnob),
 		radius: th.Radius.Control, children: labels, border: w.Style.Border,
 		skip: func(i int) bool { return i >= 0 && i < len(segs) && segs[i].Disabled },
 		sink: plateSink * geom.Clamp32(s.Sink.Value(), 0, 1),
@@ -524,15 +567,15 @@ func (s *segmentedState) Build(ctx core.BuildContext) core.Widget {
 			s.Release()
 		}
 	}
+	body.onHover = s.point
 	return interact.Semantics{Role: semantics.RoleRadioGroup, Label: w.Label, Value: value, Child: interact.Focus{
 		Enabled:       true,
 		OnKey:         s.key,
 		OnFocusChange: s.Focus,
 		OnShowFocus:   s.ShowFocus,
 		Child: interact.MouseRegion{
-			OnEnter: func() { s.Hover(true) },
-			OnExit:  func() { s.Hover(false) },
-			Child:   s.Ring(th.Radius.Control, c.AccentInk, body),
+			OnExit: func() { s.point(-1) },
+			Child:  s.Ring(th.Radius.Control, c.AccentInk, body),
 		},
 	}}
 }
@@ -541,11 +584,13 @@ func (s *segmentedState) Build(ctx core.BuildContext) core.Widget {
 type segmentedPaint struct {
 	plate, radius, sink float32
 	track, color        geom.Color
+	grounds             []geom.Color
 	border              geom.Color
 	skip                func(int) bool
 	shadows             []paint.BoxShadow
 	onSelect            func(int)
 	onPress             func(bool)
+	onHover             func(int)
 	children            []core.Widget
 }
 
@@ -554,8 +599,8 @@ func (segmentedPaint) Key() core.Key { return nil }
 
 func (p segmentedPaint) apply(r *layout.RenderSegmented) {
 	r.Plate, r.Track, r.PlateColor, r.Shadows, r.Radius, r.Sink = p.plate, p.track, p.color, p.shadows, p.radius, p.sink
-	r.OnSelect, r.OnPress = p.onSelect, p.onPress
-	r.Border, r.Skip = p.border, p.skip
+	r.OnSelect, r.OnPress, r.OnHover = p.onSelect, p.onPress, p.onHover
+	r.Border, r.Skip, r.Grounds = p.border, p.skip, p.grounds
 }
 
 // CreateRenderObject implements core.RenderWidget.

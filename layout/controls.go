@@ -126,6 +126,9 @@ type RenderSegmented struct {
 	Plate float32
 	// Track and PlateColor fill the ground and the plate.
 	Track, PlateColor geom.Color
+	// Grounds fill segments under the plate, each in its shape: the first color
+	// is that of the first segment. One without any alpha draws nothing.
+	Grounds []geom.Color
 	// Shadows are those of the plate.
 	Shadows []paint.BoxShadow
 	Radius  float32
@@ -137,6 +140,9 @@ type RenderSegmented struct {
 	// of the press.
 	OnSelect func(i int)
 	OnPress  func(down bool)
+	// OnHover receives the segment under the pointer on every move over the
+	// control.
+	OnHover func(i int)
 	// Skip, if set, says which segments take no press: a press on one does
 	// nothing.
 	Skip func(i int) bool
@@ -183,12 +189,21 @@ func (r *RenderSegmented) Paint(cv *paint.Canvas, off geom.Offset) {
 		cv.DrawRRect(geom.RRectAll(edge, r.Radius-0.5), paint.Paint{Stroke: &paint.Stroke{Width: 1, Color: r.Border}})
 	}
 	height := sz.H - 2*segmentInset
-	plate := geom.RRectAll(geom.Rect{
-		X: off.X + segmentInset + r.Plate*r.segment + r.segment*r.Sink/2,
-		Y: off.Y + segmentInset + height*r.Sink/2,
-		W: r.segment * (1 - r.Sink),
-		H: height * (1 - r.Sink),
-	}, r.Radius-segmentInset)
+	// place is the shape of a plate at a segment, shrunk by sink.
+	place := func(at, sink float32) geom.RRect {
+		return geom.RRectAll(geom.Rect{
+			X: off.X + segmentInset + at*r.segment + r.segment*sink/2,
+			Y: off.Y + segmentInset + height*sink/2,
+			W: r.segment * (1 - sink),
+			H: height * (1 - sink),
+		}, r.Radius-segmentInset)
+	}
+	for i, ground := range r.Grounds {
+		if ground.A > 0 {
+			cv.DrawRRect(place(float32(i), 0), paint.Paint{Color: ground})
+		}
+	}
+	plate := place(r.Plate, r.Sink)
 	for i := range r.Shadows {
 		s := &r.Shadows[i]
 		cv.DrawShadow(plate, s.Blur, s.Color, s.Offset)
@@ -209,7 +224,7 @@ func (r *RenderSegmented) HandlePointer(e *core.PointerEvent) {
 		if e.Button != input.ButtonPrimary {
 			return
 		}
-		i := min(max(int((e.Pos.X-segmentInset)/r.segment), 0), len(r.children)-1)
+		i := r.segmentAt(e.Pos.X)
 		if r.Skip != nil && r.Skip(i) {
 			return
 		}
@@ -219,6 +234,18 @@ func (r *RenderSegmented) HandlePointer(e *core.PointerEvent) {
 	case core.PointerUp, core.PointerCancel:
 		r.press(false)
 	}
+}
+
+// HandleHoverMove implements core.HoverMoveTarget.
+func (r *RenderSegmented) HandleHoverMove(pos geom.Offset) {
+	if r.OnHover != nil && r.segment > 0 {
+		r.OnHover(r.segmentAt(pos.X))
+	}
+}
+
+// segmentAt returns the segment at x, or the nearest one.
+func (r *RenderSegmented) segmentAt(x float32) int {
+	return min(max(int((x-segmentInset)/r.segment), 0), len(r.children)-1)
 }
 
 func (r *RenderSegmented) press(down bool) {
