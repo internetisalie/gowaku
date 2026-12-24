@@ -1,6 +1,7 @@
 package control_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/bankai-tensei/gowaku/core"
@@ -9,9 +10,13 @@ import (
 	"github.com/bankai-tensei/gowaku/icons"
 	"github.com/bankai-tensei/gowaku/input"
 	"github.com/bankai-tensei/gowaku/layout"
+	"github.com/bankai-tensei/gowaku/motion"
+	"github.com/bankai-tensei/gowaku/paint"
 	"github.com/bankai-tensei/gowaku/semantics"
+	"github.com/bankai-tensei/gowaku/theme"
 	"github.com/bankai-tensei/gowaku/widgets/basic"
 	"github.com/bankai-tensei/gowaku/widgets/control"
+	"github.com/bankai-tensei/gowaku/widgets/internal/wtest"
 )
 
 func mountSegmented(t *testing.T, c control.SegmentedControl) *gowakutest.Tester {
@@ -132,5 +137,60 @@ func TestSegmentedControl_KeepPlateShowsTheChosenSegmentWhenDisabled(t *testing.
 		if onPlate != keep {
 			t.Errorf("KeepPlate %v: the pixel at (%d,%d) is %v %v %v, plate color present %v", keep, x, y, r>>8, g>>8, b>>8, onPlate)
 		}
+	}
+}
+
+// segmentInks returns the color of the label or icon of every segment, in order.
+func segmentInks(tt *gowakutest.Tester) []geom.Color {
+	var inks []geom.Color
+	for _, op := range wtest.Ops(tt.Tree(), geom.Size{W: 800, H: 600}) {
+		if op.Kind == paint.OpGlyphs || op.Kind == paint.OpPath {
+			inks = append(inks, op.Color)
+		}
+	}
+	return inks
+}
+
+// Only the segment under the pointer reacts, over its whole width, and its ink
+// stops halfway to that of the chosen one.
+func TestSegmentedControl_HoverLightsOneSegment(t *testing.T) {
+	c := &theme.Default().Light.Color
+	half := motion.LerpColor(c.Ink2, c.Ink, 0.5)
+	labels := []control.Segment{{Label: "One"}, {Label: "Two"}, {Label: "Three"}, {Label: "Four", Disabled: true}}
+	pictures := make([]control.Segment, len(labels))
+	for i, seg := range labels {
+		seg.Icon = icons.Copy()
+		pictures[i] = seg
+	}
+	for name, segs := range map[string][]control.Segment{"labels": labels, "icons": pictures} {
+		t.Run(name, func(t *testing.T) {
+			tt := mountSegmented(t, control.SegmentedControl{Segments: segs, OnChange: func(int) {}})
+			check := func(when string, want ...geom.Color) {
+				t.Helper()
+				if got := segmentInks(tt); !slices.Equal(got, want) {
+					t.Errorf("%s: inks %v, want %v", when, got, want)
+				}
+			}
+			hover := func(label string, dx float32) {
+				t.Helper()
+				n, ok := tt.FindRole(semantics.RoleRadio, label)
+				if !ok {
+					t.Fatalf("no %s:\n%s", label, tt.Dump())
+				}
+				tt.HoverAt(geom.Offset{X: n.Rect.X + dx, Y: n.Rect.Y + n.Rect.H/2})
+			}
+			check("at rest", c.Ink, c.Ink2, c.Ink2, c.Ink3)
+			hover("Two", 1)
+			check("over Two", c.Ink, half, c.Ink2, c.Ink3)
+			hover("Three", -4)
+			check("beside the face of Three", c.Ink, c.Ink2, half, c.Ink3)
+			hover("One", 1)
+			check("over the chosen segment", c.Ink, c.Ink2, c.Ink2, c.Ink3)
+			hover("Four", 1)
+			check("over the disabled segment", c.Ink, c.Ink2, c.Ink2, c.Ink3)
+			hover("Two", 1)
+			tt.Unhover()
+			check("after leaving", c.Ink, c.Ink2, c.Ink2, c.Ink3)
+		})
 	}
 }

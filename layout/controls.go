@@ -137,6 +137,9 @@ type RenderSegmented struct {
 	// of the press.
 	OnSelect func(i int)
 	OnPress  func(down bool)
+	// OnHover receives the segment under the pointer on every move over the
+	// control.
+	OnHover func(i int)
 	// Skip, if set, says which segments take no press: a press on one does
 	// nothing.
 	Skip func(i int) bool
@@ -209,7 +212,7 @@ func (r *RenderSegmented) HandlePointer(e *core.PointerEvent) {
 		if e.Button != input.ButtonPrimary {
 			return
 		}
-		i := min(max(int((e.Pos.X-segmentInset)/r.segment), 0), len(r.children)-1)
+		i := r.segmentAt(e.Pos.X)
 		if r.Skip != nil && r.Skip(i) {
 			return
 		}
@@ -219,6 +222,18 @@ func (r *RenderSegmented) HandlePointer(e *core.PointerEvent) {
 	case core.PointerUp, core.PointerCancel:
 		r.press(false)
 	}
+}
+
+// HandleHoverMove implements core.HoverMoveTarget.
+func (r *RenderSegmented) HandleHoverMove(pos geom.Offset) {
+	if r.OnHover != nil && r.segment > 0 {
+		r.OnHover(r.segmentAt(pos.X))
+	}
+}
+
+// segmentAt returns the segment at x, or the nearest one.
+func (r *RenderSegmented) segmentAt(x float32) int {
+	return min(max(int((x-segmentInset)/r.segment), 0), len(r.children)-1)
 }
 
 func (r *RenderSegmented) press(down bool) {

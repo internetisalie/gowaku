@@ -698,7 +698,7 @@ func TestHover_MovesEveryControl(t *testing.T) {
 		{"Switch", control.Switch{OnChange: func(bool) {}}},
 		{"オンの Switch", control.Switch{Value: true, OnChange: func(bool) {}}},
 		{"Slider", basic.SizedBox{Width: 100, Child: control.Slider{OnChange: func(float32) {}}}},
-		{"SegmentedControl", control.SegmentedControl{Options: []string{"a", "b"}, OnChange: func(int) {}}},
+		{"SegmentedControl", control.SegmentedControl{Options: []string{"a", "b"}, Selected: 1, OnChange: func(int) {}}},
 		{"SidebarItem", basic.SizedBox{Width: 100, Child: SidebarItem{Label: "x", OnPress: press}}},
 		{"field.Input", basic.SizedBox{Width: 100, Child: field.Input{}}},
 		{"Radio", control.Radio{Label: "x", OnSelect: press}},
