@@ -29,9 +29,6 @@ const (
 	sliderPress = 0.14
 	// plateSink shrinks the plate of a segmented control under a press.
 	plateSink = 0.05
-	// segmentHover is how far the ink of a segment under the pointer moves
-	// toward that of the chosen one.
-	segmentHover = 0.5
 )
 
 // Switch shows Value and asks for the opposite through OnChange. Without OnChange
@@ -402,6 +399,11 @@ func (s *segmentedState) InitState() {
 
 // DidUpdateWidget implements core.State.
 func (s *segmentedState) DidUpdateWidget(core.Widget) {
+	if s.Widget().(SegmentedControl).OnChange == nil {
+		// Disabled, the control no longer hears the pointer leave.
+		s.pointed = -1
+	}
+	s.light()
 	if basic.ReduceMotionOf(s.Context()) {
 		s.plate.Jump(float32(s.Widget().(SegmentedControl).Selected))
 		return
@@ -421,6 +423,19 @@ func (s *segmentedState) point(i int) {
 		return
 	}
 	s.pointed = i
+	s.light()
+	kit.Rebuild(&s.StateBase)
+}
+
+// light fades in the hover of the segment under the pointer, unless it is the
+// chosen one or takes no press, and fades out the others.
+func (s *segmentedState) light() {
+	w := s.Widget().(SegmentedControl)
+	segs := w.segments()
+	i := s.pointed
+	if i >= len(segs) || i == w.Selected || i >= 0 && segs[i].Disabled {
+		i = -1
+	}
 	for len(s.glow) <= i {
 		s.glow = append(s.glow, motion.Track(&s.Tint, 0, motion.LerpFloat))
 	}
@@ -428,7 +443,6 @@ func (s *segmentedState) point(i int) {
 		g.Set(kit.OnOff(j == i))
 	}
 	s.Tint.Commit(kit.HoverDuration, motion.Linear)
-	kit.Rebuild(&s.StateBase)
 }
 
 func (s *segmentedState) key(e *core.KeyEvent) bool {
@@ -470,9 +484,6 @@ func (s *segmentedState) Build(ctx core.BuildContext) core.Widget {
 			body, weight = th.Text.Caption, th.Text.Caption
 		}
 		ink := c.Ink2
-		if i < len(s.glow) {
-			ink = motion.LerpColor(c.Ink2, c.Ink, segmentHover*s.glow[i].Get())
-		}
 		switch {
 		case off:
 			ink = c.Ink3
@@ -520,8 +531,13 @@ func (s *segmentedState) Build(ctx core.BuildContext) core.Widget {
 	if w.Style.Plate != (geom.Color{}) {
 		plate = w.Style.Plate
 	}
+	grounds := make([]geom.Color, min(len(s.glow), len(segs)))
+	for i := range grounds {
+		grounds[i] = c.Fill.WithAlpha(c.Fill.A * s.glow[i].Get())
+	}
 	body := segmentedPaint{
-		plate: s.plate.Value(), track: track, color: plate, shadows: th.Color.Shadows(theme.LiftKnob),
+		grounds: grounds,
+		plate:   s.plate.Value(), track: track, color: plate, shadows: th.Color.Shadows(theme.LiftKnob),
 		radius: th.Radius.Control, children: labels, border: w.Style.Border,
 		skip: func(i int) bool { return i >= 0 && i < len(segs) && segs[i].Disabled },
 		sink: plateSink * geom.Clamp32(s.Sink.Value(), 0, 1),
@@ -568,6 +584,7 @@ func (s *segmentedState) Build(ctx core.BuildContext) core.Widget {
 type segmentedPaint struct {
 	plate, radius, sink float32
 	track, color        geom.Color
+	grounds             []geom.Color
 	border              geom.Color
 	skip                func(int) bool
 	shadows             []paint.BoxShadow
@@ -583,7 +600,7 @@ func (segmentedPaint) Key() core.Key { return nil }
 func (p segmentedPaint) apply(r *layout.RenderSegmented) {
 	r.Plate, r.Track, r.PlateColor, r.Shadows, r.Radius, r.Sink = p.plate, p.track, p.color, p.shadows, p.radius, p.sink
 	r.OnSelect, r.OnPress, r.OnHover = p.onSelect, p.onPress, p.onHover
-	r.Border, r.Skip = p.border, p.skip
+	r.Border, r.Skip, r.Grounds = p.border, p.skip, p.grounds
 }
 
 // CreateRenderObject implements core.RenderWidget.

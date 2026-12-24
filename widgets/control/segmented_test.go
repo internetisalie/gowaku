@@ -1,6 +1,7 @@
 package control_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -10,7 +11,6 @@ import (
 	"github.com/bankai-tensei/gowaku/icons"
 	"github.com/bankai-tensei/gowaku/input"
 	"github.com/bankai-tensei/gowaku/layout"
-	"github.com/bankai-tensei/gowaku/motion"
 	"github.com/bankai-tensei/gowaku/paint"
 	"github.com/bankai-tensei/gowaku/semantics"
 	"github.com/bankai-tensei/gowaku/theme"
@@ -151,46 +151,114 @@ func segmentInks(tt *gowakutest.Tester) []geom.Color {
 	return inks
 }
 
-// Only the segment under the pointer reacts, over its whole width, and its ink
-// stops halfway to that of the chosen one.
-func TestSegmentedControl_HoverLightsOneSegment(t *testing.T) {
-	c := &theme.Default().Light.Color
-	half := motion.LerpColor(c.Ink2, c.Ink, 0.5)
+// chooser holds the choice of its control, as an application does.
+type chooser struct {
+	core.StatefulBase
+	control  control.SegmentedControl
+	selected *int
+}
+
+func (chooser) CreateState() core.State { return &chooserState{} }
+
+type chooserState struct{ core.StateBase }
+
+func (s *chooserState) Build(core.BuildContext) core.Widget {
+	w := s.Widget().(chooser)
+	c := w.control
+	c.Selected = *w.selected
+	c.OnChange = func(i int) { s.SetState(func() { *w.selected = i }) }
+	return c
+}
+
+// Only the segment under the pointer reacts, over its whole width: the Fill of
+// the theme stands behind it, in the shape of the plate. No ink changes, and the
+// chosen segment and a disabled one do not react.
+func TestSegmentedControl_HoverGroundsOneSegment(t *testing.T) {
 	labels := []control.Segment{{Label: "One"}, {Label: "Two"}, {Label: "Three"}, {Label: "Four", Disabled: true}}
 	pictures := make([]control.Segment, len(labels))
 	for i, seg := range labels {
 		seg.Icon = icons.Copy()
 		pictures[i] = seg
 	}
+	style := control.SegmentedStyle{Track: geom.Hex(0xff00ff), Plate: geom.Hex(0x00ff00)}
 	for name, segs := range map[string][]control.Segment{"labels": labels, "icons": pictures} {
-		t.Run(name, func(t *testing.T) {
-			tt := mountSegmented(t, control.SegmentedControl{Segments: segs, OnChange: func(int) {}})
-			check := func(when string, want ...geom.Color) {
-				t.Helper()
-				if got := segmentInks(tt); !slices.Equal(got, want) {
-					t.Errorf("%s: inks %v, want %v", when, got, want)
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, dark %v", name, dark), func(t *testing.T) {
+				c := &theme.Default().Light.Color
+				if dark {
+					c = &theme.Default().Dark.Color
 				}
-			}
-			hover := func(label string, dx float32) {
-				t.Helper()
-				n, ok := tt.FindRole(semantics.RoleRadio, label)
-				if !ok {
-					t.Fatalf("no %s:\n%s", label, tt.Dump())
+				selected := 0
+				tt := gowakutest.New(t, basic.Align{Alignment: layout.AlignTopLeft, Child: chooser{
+					control: control.SegmentedControl{Segments: segs, Style: style}, selected: &selected,
+				}}, gowakutest.Options{Dark: dark})
+				inks := []geom.Color{c.Ink, c.Ink2, c.Ink2, c.Ink3}
+				// check wants the ground behind segment at, or none for -1.
+				check := func(when string, at int) {
+					t.Helper()
+					if got := segmentInks(tt); !slices.Equal(got, inks) {
+						t.Errorf("%s: inks %v, want %v", when, got, inks)
+					}
+					var plate geom.RRect
+					var grounds []geom.RRect
+					for _, op := range wtest.Ops(tt.Tree(), geom.Size{W: 800, H: 600}) {
+						switch {
+						case op.Kind != paint.OpRRect:
+						case op.Color == style.Plate:
+							plate = op.RRect
+						case op.Color != style.Track && op.Color.A > 0:
+							grounds = append(grounds, op.RRect)
+							if op.Color != c.Fill {
+								t.Errorf("%s: ground %v, want the Fill %v", when, op.Color, c.Fill)
+							}
+						}
+					}
+					if at < 0 {
+						if len(grounds) != 0 {
+							t.Errorf("%s: grounds %v, want none", when, grounds)
+						}
+						return
+					}
+					want := plate
+					want.Rect.X += float32(at-selected) * plate.Rect.W
+					if len(grounds) != 1 || geom.Abs32(grounds[0].Rect.X-want.Rect.X) > 0.01 {
+						t.Fatalf("%s: grounds %v, want %v", when, grounds, want)
+					}
+					grounds[0].Rect.X = want.Rect.X
+					if grounds[0] != want {
+						t.Errorf("%s: ground %v, want the shape of the plate %v", when, grounds[0], want)
+					}
 				}
-				tt.HoverAt(geom.Offset{X: n.Rect.X + dx, Y: n.Rect.Y + n.Rect.H/2})
-			}
-			check("at rest", c.Ink, c.Ink2, c.Ink2, c.Ink3)
-			hover("Two", 1)
-			check("over Two", c.Ink, half, c.Ink2, c.Ink3)
-			hover("Three", -4)
-			check("beside the face of Three", c.Ink, c.Ink2, half, c.Ink3)
-			hover("One", 1)
-			check("over the chosen segment", c.Ink, c.Ink2, c.Ink2, c.Ink3)
-			hover("Four", 1)
-			check("over the disabled segment", c.Ink, c.Ink2, c.Ink2, c.Ink3)
-			hover("Two", 1)
-			tt.Unhover()
-			check("after leaving", c.Ink, c.Ink2, c.Ink2, c.Ink3)
-		})
+				at := func(label string, dx float32) geom.Offset {
+					t.Helper()
+					n, ok := tt.FindRole(semantics.RoleRadio, label)
+					if !ok {
+						t.Fatalf("no %s:\n%s", label, tt.Dump())
+					}
+					return geom.Offset{X: n.Rect.X + dx, Y: n.Rect.Y + n.Rect.H/2}
+				}
+				hover := func(label string, dx float32) {
+					t.Helper()
+					tt.HoverAt(at(label, dx))
+				}
+				check("at rest", -1)
+				hover("Two", 1)
+				check("over Two", 1)
+				hover("Three", -4)
+				check("beside the face of Three", 2)
+				hover("One", 1)
+				check("over the chosen segment", -1)
+				hover("Four", 1)
+				check("over the disabled segment", -1)
+				hover("Two", 1)
+				tt.Unhover()
+				check("after leaving", -1)
+				hover("Two", 1)
+				tt.TapAt(at("Two", 1))
+				tt.HoverAt(at("Two", 1))
+				inks = []geom.Color{c.Ink2, c.Ink, c.Ink2, c.Ink3}
+				check("once Two is chosen under the pointer", -1)
+			})
+		}
 	}
 }

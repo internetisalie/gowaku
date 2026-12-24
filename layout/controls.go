@@ -126,6 +126,9 @@ type RenderSegmented struct {
 	Plate float32
 	// Track and PlateColor fill the ground and the plate.
 	Track, PlateColor geom.Color
+	// Grounds fill segments under the plate, each in its shape: the first color
+	// is that of the first segment. One without any alpha draws nothing.
+	Grounds []geom.Color
 	// Shadows are those of the plate.
 	Shadows []paint.BoxShadow
 	Radius  float32
@@ -186,12 +189,21 @@ func (r *RenderSegmented) Paint(cv *paint.Canvas, off geom.Offset) {
 		cv.DrawRRect(geom.RRectAll(edge, r.Radius-0.5), paint.Paint{Stroke: &paint.Stroke{Width: 1, Color: r.Border}})
 	}
 	height := sz.H - 2*segmentInset
-	plate := geom.RRectAll(geom.Rect{
-		X: off.X + segmentInset + r.Plate*r.segment + r.segment*r.Sink/2,
-		Y: off.Y + segmentInset + height*r.Sink/2,
-		W: r.segment * (1 - r.Sink),
-		H: height * (1 - r.Sink),
-	}, r.Radius-segmentInset)
+	// place is the shape of a plate at a segment, shrunk by sink.
+	place := func(at, sink float32) geom.RRect {
+		return geom.RRectAll(geom.Rect{
+			X: off.X + segmentInset + at*r.segment + r.segment*sink/2,
+			Y: off.Y + segmentInset + height*sink/2,
+			W: r.segment * (1 - sink),
+			H: height * (1 - sink),
+		}, r.Radius-segmentInset)
+	}
+	for i, ground := range r.Grounds {
+		if ground.A > 0 {
+			cv.DrawRRect(place(float32(i), 0), paint.Paint{Color: ground})
+		}
+	}
+	plate := place(r.Plate, r.Sink)
 	for i := range r.Shadows {
 		s := &r.Shadows[i]
 		cv.DrawShadow(plate, s.Blur, s.Color, s.Offset)
