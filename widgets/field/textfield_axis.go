@@ -33,6 +33,26 @@ func (r *RenderEditable) innerLength(sz geom.Size) float32 {
 	return max(sz.W-p.Left-p.Right, 0)
 }
 
+// clip returns the part of the field that shows its text. A box cuts the text
+// inside its border, and a single line with Padding at that Padding, where the
+// application may lay a button.
+func (r *RenderEditable) clip() geom.Rect {
+	const border = 2
+	sz := r.Size()
+	if r.field.Bare {
+		return geom.Rect{W: sz.W, H: sz.H}
+	}
+	left, top, right, bottom := float32(border), float32(border), float32(border), float32(border)
+	if p := r.field.Padding; p != (geom.Insets{}) && !r.field.Multiline {
+		if r.vertical() {
+			top, bottom = max(p.Top, border), max(p.Bottom, border)
+		} else {
+			left, right = max(p.Left, border), max(p.Right, border)
+		}
+	}
+	return geom.Rect{X: left, Y: top, W: max(sz.W-left-right, 0), H: max(sz.H-top-bottom, 0)}
+}
+
 // innerCross returns the extent of a field of size sz across its lines.
 func (r *RenderEditable) innerCross(sz geom.Size) float32 {
 	p := r.insets
