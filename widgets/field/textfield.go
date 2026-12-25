@@ -156,7 +156,9 @@ type Input struct {
 	// Padding, if not zero, is the room between the edge of the field and its
 	// text. Zero gives the room of a control to a field with a box, and none
 	// to a Bare one. A Bare field that fills a page wants some, so that the
-	// text scrolls under it rather than being cut at its edge.
+	// text scrolls under it rather than being cut at its edge. A field with a
+	// box and one line cuts the line at the Padding of its two ends, so that a
+	// button laid over that room never has text under it.
 	Padding geom.Insets
 	// Obscure makes the field a password field. It draws a bullet for each
 	// character, keeps the IME off, so that no input method composes or
@@ -701,14 +703,8 @@ func (r *RenderEditable) textOrigin() geom.Offset {
 
 // Paint implements core.RenderObject.
 func (r *RenderEditable) Paint(cv *paint.Canvas, off geom.Offset) {
-	sz := r.Size()
 	cv.Save()
-	if r.field.Bare {
-		cv.ClipRect(geom.Rect{X: off.X, Y: off.Y, W: sz.W, H: sz.H})
-	} else {
-		// Inside the border.
-		cv.ClipRect(geom.Rect{X: off.X + 2, Y: off.Y + 2, W: max(sz.W-4, 0), H: max(sz.H-4, 0)})
-	}
+	cv.ClipRect(r.clip().Translate(off))
 	origin := off.Add(r.textOrigin())
 	if r.Composition == nil {
 		if a, b := r.Selection(); a != b {
