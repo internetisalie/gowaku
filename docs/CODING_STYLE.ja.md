@@ -157,7 +157,7 @@ UI の開発者がすでに知っている名前を優先する：`Padding`、`R
   ```go
   panic("gowaku: SetState called during Build; move the call to a callback or InitState")
   ```
-- ライブラリの内部で `recover` しない。アプリのコードで起きた panic はそのまま伝播させる。
+- ライブラリの内部で `recover` しない。アプリのコードで起きた panic はそのまま伝播させる。例外は、アプリが上に `core.ErrorBoundary` を置いたときだけ（ADR 0168）。
 - error は `fmt.Errorf("d3d11: create swapchain: %w", err)` のように、先頭にパッケージ名を付けてラップする。文頭は小文字にし、末尾にピリオドを付けない。
 - 種類を判別する必要があるエラーは、`var ErrNoGPU = errors.New("gowaku: no compatible GPU found")` のように sentinel error として公開し、`errors.Is` で比較できるようにする。
 - error を無視するときは `_ = f()` と書き、横に理由をコメントする。`errcheck` が検出するので、黙って無視することはできない。

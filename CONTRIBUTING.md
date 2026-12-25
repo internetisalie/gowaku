@@ -17,7 +17,7 @@ The rules that matter most:
 - **`unsafe`, `syscall` and `purego` stay inside** `platform/win32`, `platform/x11`, `platform/wayland`, `platform/cocoa`, `gpu/d3d11`, `gpu/vulkan` and `gpu/metal`.
 - **The hot paths do not allocate.** Reconcile, Layout, Paint and batching must stay at 0 allocs/op in their benchmarks.
 - **Widgets are value types that work at their zero value.** No functional options, no method chains.
-- **Errors and panics.** A failure to initialize returns an `error`. A broken contract while running panics with a message that starts with `gowaku: `. The library never calls `recover`.
+- **Errors and panics.** A failure to initialize returns an `error`. A broken contract while running panics with a message that starts with `gowaku: `. The library does not call `recover`: only an `ErrorBoundary` that the application placed recovers (ADR 0168).
 - **No GPU needed for most tests.** `core`, `layout`, `paint`, `text`, `theme` and `motion` pass `go test ./...` without a GPU. Tests that need one carry `//go:build gpu`.
 
 ## Commands

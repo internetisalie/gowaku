@@ -2,6 +2,7 @@ package paint
 
 import (
 	"image"
+	"slices"
 	"testing"
 
 	"github.com/bankai-tensei/gowaku/geom"
@@ -56,6 +57,37 @@ func TestCanvas_RestoreBringsBackEveryState(t *testing.T) {
 	op := c.DisplayList().Ops[0]
 	if op.RRect.Rect.X != 0 || op.Color.A != 1 || op.Clipped {
 		t.Errorf("state leaked through Restore: %+v", op)
+	}
+}
+
+// Rewind forgets a part that stopped halfway, whatever it left open.
+func TestCanvas_RewindForgetsWhatIsLeftOpen(t *testing.T) {
+	part := func(c *Canvas) {
+		c.Save()
+		c.Translate(5, 5)
+		c.PushOpacity(0.5)
+		c.ClipRRect(geom.RRect{Rect: unitRect.Rect, TopLeft: 3})
+		c.PushGroup(GroupStyle{})
+		c.DrawRRect(unitRect, Paint{Color: opaqueRed})
+	}
+	whole := func(c *Canvas, broken bool) {
+		c.DrawRRect(unitRect, Paint{Color: opaqueRed})
+		c.Save()
+		c.Translate(1, 1)
+		if broken {
+			m := c.Mark()
+			part(c)
+			c.Rewind(m)
+		}
+		c.DrawRRect(unitRect, Paint{Color: opaqueRed})
+		c.Restore()
+		c.DrawRRect(unitRect, Paint{Color: opaqueRed})
+	}
+	want, got := newCanvas(), newCanvas()
+	whole(want, false)
+	whole(got, true)
+	if !slices.Equal(got.DisplayList().Ops, want.DisplayList().Ops) || len(got.DisplayList().Groups) != 0 {
+		t.Errorf("got %+v, want %+v", got.DisplayList(), want.DisplayList())
 	}
 }
 

@@ -17,7 +17,7 @@
 - **`unsafe`、`syscall`、`purego` は境界の内側だけで使う。** `platform/win32`、`platform/x11`、`platform/wayland`、`platform/cocoa`、`gpu/d3d11`、`gpu/vulkan`、`gpu/metal` 以外では使いません。
 - **ホットパスではアロケーションしない。** reconcile、Layout、Paint、バッチ化では、ベンチマークで allocs/op = 0 を維持します。
 - **Widget は値型で、ゼロ値のまま使える。** 関数オプションやメソッドチェーンは作りません。
-- **エラーと panic。** 初期化の失敗は `error` で返します。実行中の契約違反は `gowaku: ` で始まるメッセージで panic します。ライブラリの内部では `recover` しません。
+- **エラーと panic。** 初期化の失敗は `error` で返します。実行中の契約違反は `gowaku: ` で始まるメッセージで panic します。ライブラリの内部では `recover` しません。例外は、アプリが置いた `ErrorBoundary` だけです（ADR 0168）。
 - **テストの大半は GPU なしで通る。** `core`、`layout`、`paint`、`text`、`theme`、`motion` は、GPU がなくても `go test ./...` が通ります。GPU が必要なテストには `//go:build gpu` を付けてください。
 
 ## コマンド
