@@ -43,7 +43,7 @@ func (r *renderFaulty) Paint(cv *paint.Canvas, off geom.Offset) {
 	cv.Restore()
 }
 
-func (r *renderFaulty) HitTest(pos geom.Offset, res *HitTestResult) bool {
+func (r *renderFaulty) HitTest(_ geom.Offset, res *HitTestResult) bool {
 	res.Path = append(res.Path, r)
 	r.failIn("hit test")
 	return true
