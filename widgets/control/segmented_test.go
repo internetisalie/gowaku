@@ -294,7 +294,7 @@ func TestSegmentedControl_SegmentsShareTheWidth(t *testing.T) {
 				t.Fatalf("no %s:\n%s", label, tt.Dump())
 			}
 			if at := n.Rect.X + n.Rect.W/2; geom.Abs32(at-(left+segment/2)) > 0.01 {
-				t.Errorf("%s is centred at %v, want %v", label, at, left+segment/2)
+				t.Errorf("%s is centered at %v, want %v", label, at, left+segment/2)
 			}
 			// A press at the far end of the segment chooses it, and the plate fills it.
 			tt.TapAt(geom.Offset{X: left + segment - 1, Y: group.Rect.Y + group.Rect.H/2})
