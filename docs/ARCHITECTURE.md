@@ -74,7 +74,7 @@ reflect is used only for the type identity of widgets and for resolving the type
 - Struct literals are the primary way to build a tree. For the common "just children" case, `widgets/basic` has one-line helpers: `VStack`, `HStack`, `Layers`, `Pad`.
 - Every widget is a value type whose zero value works. Its fields are its whole API: no functional options, no builder chains.
 - UI files import the widget layers they use (`widgets/basic`, `widgets/control`, ...). The root package `gowaku` keeps only the entry points for applications and windows, plus aliases of the types every widget writes: `Widget`, `BuildContext`, `State`, `StateBase`, `StateOf`, `StatelessBase`, `StatefulBase`, `Key`. It does not re-export widgets or lower-layer types. Background: [ADR 0081](ADR/0081-widget-layers.md).
-- Initialization failures return `error`. Contract violations at run time panic with a message starting `gowaku:` that says how to fix the call. The library never recovers.
+- Initialization failures return `error`. Contract violations at run time panic with a message starting `gowaku:` that says how to fix the call. The library does not recover: only an `ErrorBoundary` that the application placed recovers (ADR 0168).
 
 ## layout: the constraint protocol
 

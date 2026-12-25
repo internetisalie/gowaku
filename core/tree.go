@@ -26,6 +26,13 @@ type Tree struct {
 	// starts with 0 in RenderBase.markedPaint.
 	paintGeneration uint64
 
+	// boundaries counts the ErrorBoundaries in the tree. Without one, no work
+	// runs through contain, whose calls in progress containing counts. fresh
+	// holds the elements made since the outermost of them began.
+	boundaries int
+	containing int
+	fresh      []*element
+
 	// keyMaps is a stack, because reconciling recurses.
 	keyMaps []map[Key]*element
 
@@ -128,7 +135,7 @@ func (t *Tree) Build() {
 	for i := 0; i < len(t.dirty); i++ {
 		n := len(t.dirty)
 		if el := t.dirty[i]; el.dirty && el.mounted {
-			el.rebuild()
+			t.rebuildDirty(el)
 		}
 		// A rebuild can dirty more elements, such as dependents of Inherited.
 		if len(t.dirty) > n {
@@ -139,6 +146,20 @@ func (t *Tree) Build() {
 	t.dirty = t.dirty[:0]
 }
 
+// rebuildDirty rebuilds an element that Build found marked.
+func (t *Tree) rebuildDirty(el *element) {
+	switch {
+	case el.kind == kindRender:
+		// An ErrorBoundary that is to drop what failed below it.
+		el.dirty = false
+		el.updateRenderChildren()
+	case t.boundaries == 0:
+		el.rebuild()
+	default:
+		t.contain(nil, el, nil, el.rebuild)
+	}
+}
+
 // Layout brings every size and position up to date, with c applying to the
 // root. Only subtrees below a dirty relayout boundary do any work.
 func (t *Tree) Layout(c geom.Constraints) {
@@ -147,7 +168,11 @@ func (t *Tree) Layout(c geom.Constraints) {
 	for _, b := range t.layoutDirty {
 		// A parent can have laid it out already, or it can have left the tree.
 		if b.needsLayout && b.tree != nil {
-			LayoutChild(b.self, b.constraints)
+			if t.boundaries == 0 {
+				LayoutChild(b.self, b.constraints)
+				continue
+			}
+			t.contain(nil, nil, b.self, func() { LayoutChild(b.self, b.constraints) })
 		}
 	}
 	clear(t.layoutDirty)
@@ -180,7 +205,11 @@ func (t *Tree) finishPaint() {
 	for i, r := range t.dirtyLayers {
 		t.dirtyLayers[i] = nil
 		if r.tree == t {
-			r.flush()
+			if t.boundaries == 0 {
+				r.flush()
+				continue
+			}
+			t.contain(nil, nil, r, r.flush)
 		}
 	}
 	t.dirtyLayers = t.dirtyLayers[:0]
