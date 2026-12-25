@@ -119,7 +119,8 @@ func (r *RenderSlider) drag(x float32) {
 }
 
 // RenderSegmented lays out the choices of a segmented control side by side at one
-// width, with a plate that slides under the selected one.
+// width, with a plate that slides under the selected one. Constraints that make it
+// wider than its choices need are shared among them.
 type RenderSegmented struct {
 	core.RenderBase
 	// Plate is the place of the plate, in segments. It moves between whole numbers.
@@ -170,6 +171,12 @@ func (r *RenderSegmented) Layout(c Constraints) geom.Size {
 	}
 	r.segment = widest + 2*segmentPadding
 	height := tallest + 2*segmentVertical + 2*segmentInset
+	n := float32(len(r.children))
+	size := c.Constrain(geom.Size{W: r.segment*n + 2*segmentInset, H: height})
+	if n > 0 {
+		// A control made wider than its segments need shares the width among them.
+		r.segment = max(r.segment, (size.W-2*segmentInset)/n)
+	}
 	for i, child := range r.children {
 		sz := child.Size()
 		child.SetOffset(geom.Offset{
@@ -177,7 +184,7 @@ func (r *RenderSegmented) Layout(c Constraints) geom.Size {
 			Y: (height - sz.H) / 2,
 		})
 	}
-	return c.Constrain(geom.Size{W: r.segment*float32(len(r.children)) + 2*segmentInset, H: height})
+	return size
 }
 
 // Paint implements core.RenderObject.
