@@ -163,6 +163,19 @@ func (r *renderPainter) Paint(cv *paint.Canvas, off geom.Offset) {
 	drawAt(cv, off)
 }
 
+// tightBox is a box that paints its child.
+type tightBox struct{ box }
+
+type renderTightBox struct{ renderBox }
+
+func (b tightBox) CreateRenderObject() RenderObject {
+	return &renderTightBox{renderBox{tight: b.tight, size: b.size}}
+}
+
+func (tightBox) UpdateRenderObject(RenderObject) {}
+
+func (r *renderTightBox) Paint(cv *paint.Canvas, off geom.Offset) { r.child.Paint(cv, off) }
+
 func column(children ...Widget) Widget { return painter{list{children}} }
 
 // A panic in the first Build, below states and a depender that were already
@@ -252,7 +265,7 @@ func TestErrorBoundary_RenderObjects(t *testing.T) {
 	for _, in := range []string{"layout", "paint", "hit test", "semantics"} {
 		for shape, wrap := range map[string]func(Widget) Widget{
 			"plain":    func(w Widget) Widget { return w },
-			"relayout": func(w Widget) Widget { return box{tight: true, size: geom.Size{W: 30, H: 30}, child: w} },
+			"relayout": func(w Widget) Widget { return tightBox{box{tight: true, size: geom.Size{W: 30, H: 30}, child: w}} },
 			"layer":    func(w Widget) Widget { return boundaryWidget{w} },
 		} {
 			t.Run(in+"/"+shape, func(t *testing.T) {
