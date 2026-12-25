@@ -55,6 +55,22 @@ func (r *renderFaulty) Semantics(sb *SemanticsBuilder) {
 	sb.Close()
 }
 
+// said is a leaf that a screen reader hears.
+type said struct{ leaf }
+
+type renderSaid struct{ renderLeaf }
+
+func (s said) CreateRenderObject() RenderObject {
+	return &renderSaid{renderLeaf{name: s.name, w: s.w, h: s.h}}
+}
+
+func (said) UpdateRenderObject(RenderObject) {}
+
+func (r *renderSaid) Semantics(sb *SemanticsBuilder) {
+	sb.Open(semantics.Node{Role: semantics.RoleText, Label: r.name}, r.Size())
+	sb.Close()
+}
+
 func drawAt(cv *paint.Canvas, off geom.Offset) {
 	cv.DrawRRect(geom.RRect{Rect: geom.Rect{X: off.X, Y: off.Y, W: 10, H: 10}}, paint.Paint{Color: geom.Color{A: 1}})
 }
@@ -116,6 +132,8 @@ func leafNames(ro RenderObject) []string {
 	var out []string
 	switch r := ro.(type) {
 	case *renderLeaf:
+		out = append(out, r.name)
+	case *renderSaid:
 		out = append(out, r.name)
 	case *renderFaulty:
 		out = append(out, "faulty")
@@ -271,7 +289,7 @@ func TestErrorBoundary_RenderObjects(t *testing.T) {
 			t.Run(in+"/"+shape, func(t *testing.T) {
 				var heard []Panic
 				stage := ""
-				tree := NewTree(column(leaf{name: "before", w: 1, h: 1}, watched(wrap(faulty{&stage}), &heard), leaf{name: "after", w: 1, h: 1}))
+				tree := NewTree(column(leaf{name: "before", w: 1, h: 1}, watched(wrap(faulty{&stage}), &heard), said{leaf{name: "after", w: 1, h: 1}}))
 				cv := &paint.Canvas{}
 				cv.Reset()
 				drawFrame(tree, cv)
@@ -279,8 +297,11 @@ func TestErrorBoundary_RenderObjects(t *testing.T) {
 
 				ro := faultyIn(tree.RootRenderObject())
 				stage = in
-				ro.MarkNeedsLayout()
-				ro.MarkNeedsPaint()
+				if in == "layout" {
+					ro.MarkNeedsLayout()
+				} else {
+					ro.MarkNeedsPaint() // and nothing around the layer, if there is one
+				}
 				drawFrame(tree, cv)
 				if in == "hit test" {
 					for _, hit := range tree.HitTest(geom.Offset{X: 2, Y: 2}).Path {
@@ -290,8 +311,8 @@ func TestErrorBoundary_RenderObjects(t *testing.T) {
 					}
 				}
 				if in == "semantics" {
-					if n := tree.Semantics(); len(n.Children) != 0 {
-						t.Errorf("the panic left %v in the semantics tree", n.Children[0])
+					if n := tree.Semantics(); len(n.Children) != 1 || n.Children[0].Label != "after" {
+						t.Errorf("the semantics tree is %+v, want the leaf after the boundary alone", n)
 					}
 				}
 				wantHeard(t, heard, "boom in "+in)
@@ -311,6 +332,43 @@ func TestErrorBoundary_RenderObjects(t *testing.T) {
 				wantHeard(t, heard, "boom in "+in)
 			})
 		}
+	}
+}
+
+// The rest of a frame does not reach what waits below the boundary for its own
+// relayout or repaint, which can only panic as well.
+func TestErrorBoundary_OnePanicEndsTheWorkBelow(t *testing.T) {
+	for _, in := range []string{"layout", "paint"} {
+		t.Run(in, func(t *testing.T) {
+			var heard []Panic
+			stage := ""
+			part := func() Widget {
+				return boundaryWidget{tightBox{box{tight: true, size: geom.Size{W: 30, H: 30}, child: faulty{&stage}}}}
+			}
+			tree := NewTree(column(watched(column(part(), part()), &heard)))
+			cv := &paint.Canvas{}
+			cv.Reset()
+			drawFrame(tree, cv)
+			stage = in
+			var mark func(ro RenderObject)
+			mark = func(ro RenderObject) {
+				if r, ok := ro.(*renderFaulty); ok {
+					if in == "layout" {
+						r.MarkNeedsLayout()
+					} else {
+						r.MarkNeedsPaint()
+					}
+				}
+				for i := range ro.ChildCount() {
+					mark(ro.ChildAt(i))
+				}
+			}
+			mark(tree.RootRenderObject())
+			drawFrame(tree, cv)
+			drawFrame(tree, cv)
+			wantHeard(t, heard, "boom in "+in)
+			wantLeaves(t, tree, "fallback")
+		})
 	}
 }
 
