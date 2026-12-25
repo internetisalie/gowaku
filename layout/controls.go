@@ -119,8 +119,8 @@ func (r *RenderSlider) drag(x float32) {
 }
 
 // RenderSegmented lays out the choices of a segmented control side by side at one
-// width, with a plate that slides under the selected one. Constraints that make it
-// wider than its choices need are shared among them.
+// width, with a plate that slides under the selected one. The segments share the
+// available width, giving up padding before their labels would have to shrink.
 type RenderSegmented struct {
 	core.RenderBase
 	// Plate is the place of the plate, in segments. It moves between whole numbers.
@@ -169,13 +169,13 @@ func (r *RenderSegmented) Layout(c Constraints) geom.Size {
 		sz := core.LayoutChild(child, free)
 		widest, tallest = max(widest, sz.W), max(tallest, sz.H)
 	}
-	r.segment = widest + 2*segmentPadding
 	height := tallest + 2*segmentVertical + 2*segmentInset
 	n := float32(len(r.children))
-	size := c.Constrain(geom.Size{W: r.segment*n + 2*segmentInset, H: height})
+	preferred := (widest+2*segmentPadding)*n + 2*segmentInset
+	size := c.Constrain(geom.Size{W: preferred, H: height})
+	r.segment = 0
 	if n > 0 {
-		// A control made wider than its segments need shares the width among them.
-		r.segment = max(r.segment, (size.W-2*segmentInset)/n)
+		r.segment = max(widest, (size.W-2*segmentInset)/n)
 	}
 	for i, child := range r.children {
 		sz := child.Size()
@@ -194,6 +194,13 @@ func (r *RenderSegmented) Paint(cv *paint.Canvas, off geom.Offset) {
 	if r.Border.A > 0 {
 		edge := geom.Rect{X: off.X + 0.5, Y: off.Y + 0.5, W: sz.W - 1, H: sz.H - 1}
 		cv.DrawRRect(geom.RRectAll(edge, r.Radius-0.5), paint.Paint{Stroke: &paint.Stroke{Width: 1, Color: r.Border}})
+	}
+	// If the labels alone cannot fit, keep them at their measured widths and
+	// keep the overflowing content from painting over neighboring widgets.
+	if n := float32(len(r.children)); n > 0 && r.segment > (sz.W-2*segmentInset)/n {
+		cv.Save()
+		cv.ClipRect(geom.Rect{X: off.X, Y: off.Y, W: sz.W, H: sz.H})
+		defer cv.Restore()
 	}
 	height := sz.H - 2*segmentInset
 	// place is the shape of a plate at a segment, shrunk by sink.
