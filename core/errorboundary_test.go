@@ -210,9 +210,13 @@ func TestErrorBoundary_FirstBuild(t *testing.T) {
 // one that fails halfway through a list of siblings.
 func TestErrorBoundary_RebuildBelow(t *testing.T) {
 	for name, next := range map[string]func() Widget{
-		"build":    func() Widget { panic("boom") },
-		"siblings": func() Widget { return column(leaf{name: "x", w: 1, h: 1}, stage{build: func(BuildContext) Widget { panic("boom") }}) },
-		"later":    func() Widget { return column(leaf{name: "b", w: 1, h: 1}, box{child: stage{build: func(BuildContext) Widget { panic("boom") }}}) },
+		"build": func() Widget { panic("boom") },
+		"siblings": func() Widget {
+			return column(leaf{name: "x", w: 1, h: 1}, stage{build: func(BuildContext) Widget { panic("boom") }})
+		},
+		"deeper": func() Widget {
+			return column(leaf{name: "b", w: 1, h: 1}, box{child: stage{build: func(BuildContext) Widget { panic("boom") }}})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var heard []Panic

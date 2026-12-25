@@ -67,7 +67,7 @@ func TestCanvas_RewindForgetsWhatIsLeftOpen(t *testing.T) {
 		c.Translate(5, 5)
 		c.PushOpacity(0.5)
 		c.ClipRRect(geom.RRect{Rect: unitRect.Rect, TopLeft: 3})
-		c.PushGroup(GroupOptions{Opacity: 0.5})
+		c.PushGroup(GroupStyle{})
 		c.DrawRRect(unitRect, Paint{Color: opaqueRed})
 	}
 	whole := func(c *Canvas, broken bool) {
