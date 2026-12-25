@@ -262,3 +262,58 @@ func TestSegmentedControl_HoverGroundsOneSegment(t *testing.T) {
 		}
 	}
 }
+
+// The segments share the width of a control that is made wider than they need, and keep the width of
+// the widest label otherwise.
+func TestSegmentedControl_SegmentsShareTheWidth(t *testing.T) {
+	plate := geom.Hex(0x00ff00)
+	for _, tc := range []struct {
+		width float32
+		cross layout.CrossAxisAlignment
+		wide  bool
+	}{{600, layout.CrossStretch, true}, {600, layout.CrossStart, false}} {
+		selected := 0
+		tt := gowakutest.New(t, basic.Align{Alignment: layout.AlignTopLeft, Child: basic.SizedBox{Width: tc.width, Child: basic.Column{
+			Cross: tc.cross, Children: []core.Widget{chooser{selected: &selected, control: control.SegmentedControl{
+				Options: []string{"Overview", "Files", "Activity"}, Label: "Page", Style: control.SegmentedStyle{Plate: plate},
+			}}},
+		}}}, gowakutest.Options{})
+		group, ok := tt.FindRole(semantics.RoleRadioGroup, "Page")
+		if !ok {
+			t.Fatalf("no group:\n%s", tt.Dump())
+		}
+		if wide := group.Rect.W == tc.width; wide != tc.wide {
+			t.Fatalf("the control is %v wide in %v", group.Rect.W, tc.width)
+		}
+		const inset = 2
+		segment := (group.Rect.W - 2*inset) / 3
+		for i, label := range []string{"Overview", "Files", "Activity"} {
+			left := group.Rect.X + inset + float32(i)*segment
+			n, ok := tt.FindRole(semantics.RoleRadio, label)
+			if !ok {
+				t.Fatalf("no %s:\n%s", label, tt.Dump())
+			}
+			if at := n.Rect.X + n.Rect.W/2; geom.Abs32(at-(left+segment/2)) > 0.01 {
+				t.Errorf("%s is centered at %v, want %v", label, at, left+segment/2)
+			}
+			// A press at the far end of the segment chooses it, and the plate fills it.
+			tt.TapAt(geom.Offset{X: left + segment - 1, Y: group.Rect.Y + group.Rect.H/2})
+			tt.Settle()
+			if selected != i {
+				t.Fatalf("a press at the end of %s chose %d", label, selected)
+			}
+			found := false
+			for _, op := range wtest.Ops(tt.Tree(), geom.Size{W: 800, H: 600}) {
+				if op.Kind == paint.OpRRect && op.Color == plate {
+					found = true
+					if r := op.RRect.Rect; geom.Abs32(r.X-left) > 0.01 || geom.Abs32(r.W-segment) > 0.01 {
+						t.Errorf("the plate of %s is %v wide at %v, want %v at %v", label, r.W, r.X, segment, left)
+					}
+				}
+			}
+			if !found {
+				t.Errorf("no plate under %s", label)
+			}
+		}
+	}
+}

@@ -88,6 +88,41 @@ func (c *Canvas) Reset() {
 // DisplayList returns what was recorded. It is valid until the next Reset.
 func (c *Canvas) DisplayList() *DisplayList { return &c.list }
 
+// Mark is a point of a recording. See Canvas.Mark.
+type Mark struct {
+	state                                     canvasState
+	ops, shaders, calls                       int
+	stack, clips, groups, paths, stops, lists int
+}
+
+// Mark returns the point the recording is at, for Rewind.
+func (c *Canvas) Mark() Mark {
+	return Mark{
+		state: c.state,
+		ops:   len(c.list.Ops), shaders: len(c.list.Shaders), calls: len(c.list.Groups),
+		stack: len(c.stack), clips: len(c.clips), groups: len(c.groups),
+		paths: c.pathsUsed, stops: len(c.stops), lists: len(c.stopLists),
+	}
+}
+
+// Rewind discards what was recorded since m, and brings back the state of that
+// moment, however many Saves and groups are open. It serves to give up on a part
+// of the picture halfway. What was saved and pushed before m must still be open.
+func (c *Canvas) Rewind(m Mark) {
+	clear(c.list.Ops[m.ops:])
+	c.list.Ops = c.list.Ops[:m.ops]
+	clear(c.list.Shaders[m.shaders:])
+	c.list.Shaders = c.list.Shaders[:m.shaders]
+	clear(c.list.Groups[m.calls:])
+	c.list.Groups = c.list.Groups[:m.calls]
+	c.stack, c.clips, c.groups = c.stack[:m.stack], c.clips[:m.clips], c.groups[:m.groups]
+	c.pathsUsed = m.paths
+	c.stops = c.stops[:m.stops]
+	clear(c.stopLists[m.lists:])
+	c.stopLists = c.stopLists[:m.lists]
+	c.state = m.state
+}
+
 // Save pushes the transform, clip and opacity. Restore brings them back.
 func (c *Canvas) Save() { c.stack = append(c.stack, c.state) }
 

@@ -79,6 +79,13 @@ func (t *Tree) inflate(w Widget, parent *element) *element {
 		panic(fmt.Sprintf("gowaku: %T is not a StatelessWidget, StatefulWidget or RenderWidget", w))
 	}
 	el.mounted = true
+	if t.containing > 0 {
+		t.fresh = append(t.fresh, el)
+	}
+	if r := el.errorBoundary(); r != nil {
+		r.el = el
+		t.boundaries++
+	}
 
 	switch el.kind {
 	case kindRender:
@@ -163,7 +170,9 @@ func (el *element) updateRenderChildren() {
 	case el.multi:
 		el.updateChildren(el.widget.(MultiChildWidget).ChildWidgets())
 	case el.single:
-		if w := el.widget.(SingleChildWidget).ChildWidget(); w != nil || el.child != nil {
+		if r := el.errorBoundary(); r != nil {
+			r.update()
+		} else if w := el.widget.(SingleChildWidget).ChildWidget(); w != nil || el.child != nil {
 			el.child = el.tree.updateChild(el, el.child, w)
 		}
 	}
@@ -278,7 +287,15 @@ func (el *element) unmount() {
 		el.state.Dispose()
 		el.tree.stopTickersOf(el)
 	}
+	el.leave()
+}
+
+// leave is the last step of leaving the tree.
+func (el *element) leave() {
 	if el.ro != nil {
+		if el.errorBoundary() != nil {
+			el.tree.boundaries--
+		}
 		el.ro.base().detach()
 	}
 	el.mounted = false

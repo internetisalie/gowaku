@@ -157,7 +157,7 @@ Initialization returns `error`; fatal errors at run time `panic`.
   ```go
   panic("gowaku: SetState called during Build; move the call to a callback or InitState")
   ```
-- Do not `recover` inside the library. Panics in user code propagate as they are.
+- Do not `recover` inside the library. Panics in user code propagate as they are, unless the application placed a `core.ErrorBoundary` above them (ADR 0168).
 - Wrap errors with the package name as a prefix, like `fmt.Errorf("d3d11: create swapchain: %w", err)`. Lowercase start, no trailing period.
 - Errors that callers need to tell apart are exported as sentinels, like `var ErrNoGPU = errors.New("gowaku: no compatible GPU found")`, so they can be compared with `errors.Is`.
 - When discarding an error, write `_ = f()` with a comment giving the reason. `errcheck` stops silent discards.

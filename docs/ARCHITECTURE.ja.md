@@ -74,7 +74,7 @@ reflect を使うのは、Widget の型の同一性の判定と、`DependOn` の
 - ツリーは構造体リテラルで書くのが基本である。子を並べるだけのよくある形のために、`widgets/basic` に 1 行で書ける補助関数 `VStack`、`HStack`、`Layers`、`Pad` を用意している。
 - ウィジェットはすべて値型で、ゼロ値のまま使える。API はフィールドがすべてであり、関数オプションやメソッドチェーンはない。
 - UI のファイルでは、使うウィジェットの層（`widgets/basic`、`widgets/control` など）を import する。ルートの `gowaku` が提供するのは、アプリとウィンドウの入口と、どのウィジェットでも使う型の別名（`Widget`、`BuildContext`、`State`、`StateBase`、`StateOf`、`StatelessBase`、`StatefulBase`、`Key`）だけで、ウィジェットや下位層の型は再エクスポートしない。背景: [ADR 0081](ADR/0081-widget-layers.md)。
-- 初期化の失敗は `error` で返す。実行中の契約違反では、`gowaku:` で始まり直し方を示すメッセージで panic する。ライブラリの内部で recover はしない。
+- 初期化の失敗は `error` で返す。実行中の契約違反では、`gowaku:` で始まり直し方を示すメッセージで panic する。ライブラリの内部で recover はしない。例外は、アプリが置いた `ErrorBoundary` だけ（ADR 0168）。
 
 ## layout: 制約のプロトコル
 
