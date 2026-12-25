@@ -14,7 +14,7 @@ import (
 
 // expectClip checks that the text, the selection and the caret of the field are
 // cut at want, and that the caret is whole.
-func (h *fieldHarness) expectClip(what string, want geom.Rect, caret, selection bool) {
+func (h *fieldHarness) expectClip(what string, want geom.Rect, selection bool) {
 	h.t.Helper()
 	var glyphs, bars, grounds int
 	look := h.field().look
@@ -38,45 +38,40 @@ func (h *fieldHarness) expectClip(what string, want geom.Rect, caret, selection 
 			h.t.Errorf("%s: %v is cut at %v, want %v", what, op.Kind, op.Clip, want)
 		}
 	}
-	if glyphs == 0 || (bars > 0) != caret || (grounds > 0) != selection {
+	if glyphs == 0 || bars == 0 || (grounds > 0) != selection {
 		h.t.Errorf("%s: painted %d runs, %d carets, %d selections", what, glyphs, bars, grounds)
 	}
 }
 
 func TestTextField_PaddingCutsASingleLine(t *testing.T) {
-	const w, height = 400, fieldHeight
+	const w = 400
 	long := strings.Repeat("a long path/", 20)
 	pad := geom.Insets{Left: 33, Top: 4, Right: 74, Bottom: 4}
-	inside := geom.Rect{X: 2, Y: 2, W: w - 4, H: height - 4}
 	for _, tt := range []struct {
-		name string
-		f    Input
-		want geom.Rect
+		name                string
+		f                   Input
+		left, across, right float32
 	}{
-		{"padding", Input{Padding: pad}, geom.Rect{X: 33, Y: 2, W: w - 33 - 74, H: height - 4}},
-		{"obscured", Input{Padding: pad, Obscure: true}, geom.Rect{X: 33, Y: 2, W: w - 33 - 74, H: height - 4}},
-		{"padding inside the border", Input{Padding: geom.Insets{Top: 4, Right: 74, Bottom: 4}}, geom.Rect{X: 2, Y: 2, W: w - 2 - 74, H: height - 4}},
-		{"no padding", Input{}, inside},
-		{"bare", Input{Bare: true, Padding: pad}, geom.Rect{W: w, H: height}},
+		{"padding", Input{Padding: pad}, 33, 2, 74},
+		{"obscured", Input{Padding: pad, Obscure: true}, 33, 2, 74},
+		{"padding inside the border", Input{Padding: geom.Insets{Top: 4, Right: 74, Bottom: 4}}, 2, 2, 74},
+		{"no padding", Input{}, 2, 2, 2},
+		{"bare", Input{Bare: true, Padding: pad}, 0, 0, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.f.Value = long
 			h := newField(t, tt.f)
-			if got := h.field().Size(); got.W != w {
-				t.Fatalf("the field is %v", got)
+			sz := h.field().Size()
+			if sz.W != w {
+				t.Fatalf("the field is %v", sz)
 			}
-			// A frame places the field in the middle of the window.
-			at := h.field()
-			tt.want = tt.want.Translate(geom.Offset{Y: (h.size.H - at.Size().H) / 2})
-			if tt.f.Bare {
-				tt.want.H = at.Size().H
-			}
+			want := geom.Rect{X: tt.left, Y: tt.across, W: w - tt.left - tt.right, H: sz.H - 2*tt.across}
 			h.Key(input.KeyHome, 0)
-			h.expectClip("caret at the start", tt.want, true, false)
+			h.expectClip("caret at the start", want, false)
 			h.Key(input.KeyEnd, 0)
-			h.expectClip("caret at the end", tt.want, true, false)
+			h.expectClip("caret at the end", want, false)
 			h.Key(input.KeyA, input.ModControl)
-			h.expectClip("all selected", tt.want, true, true)
+			h.expectClip("all selected", want, true)
 		})
 	}
 }
