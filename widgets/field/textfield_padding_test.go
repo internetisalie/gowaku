@@ -54,7 +54,6 @@ func TestTextField_PaddingCutsASingleLine(t *testing.T) {
 	}{
 		{"padding", Input{Padding: pad}, 33, 2, 74},
 		{"obscured", Input{Padding: pad, Obscure: true}, 33, 2, 74},
-		{"padding inside the border", Input{Padding: geom.Insets{Top: 4, Right: 74, Bottom: 4}}, 2, 2, 74},
 		{"no padding", Input{}, 2, 2, 2},
 		{"bare", Input{Bare: true, Padding: pad}, 0, 0, 0},
 	} {
@@ -73,6 +72,14 @@ func TestTextField_PaddingCutsASingleLine(t *testing.T) {
 			h.Key(input.KeyA, input.ModControl)
 			h.expectClip("all selected", want, true)
 		})
+	}
+}
+
+func TestTextField_PaddingInsideTheBorderIsCutAtTheBorder(t *testing.T) {
+	h := newField(t, Input{Value: "text", Padding: geom.Insets{Top: 4, Right: 74, Bottom: 4}})
+	sz := h.field().Size()
+	if got, want := h.field().clip(), (geom.Rect{X: 2, Y: 2, W: sz.W - 76, H: sz.H - 4}); got != want {
+		t.Errorf("cut at %v, want %v", got, want)
 	}
 }
 
