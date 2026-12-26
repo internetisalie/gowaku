@@ -231,6 +231,9 @@ func (s *textFieldState) setHovered(hovered bool) {
 
 // fieldStyle fills in what the style of a field leaves open.
 func fieldStyle(th *theme.Theme, s text.Style) text.Style {
+	if s.Family == "" {
+		s.Family = th.Text.Control.Family
+	}
 	if s.Color == (geom.Color{}) {
 		s.Color = th.Color.Ink
 	}
