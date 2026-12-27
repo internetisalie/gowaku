@@ -10,6 +10,9 @@ import (
 	"github.com/bankai-tensei/gowaku/gowakutest"
 	"github.com/bankai-tensei/gowaku/input"
 	"github.com/bankai-tensei/gowaku/widgets/basic"
+	"github.com/bankai-tensei/gowaku/widgets/control"
+	"github.com/bankai-tensei/gowaku/widgets/interact"
+	"github.com/bankai-tensei/gowaku/widgets/internal/wtest"
 	"github.com/bankai-tensei/gowaku/widgets/overlay"
 )
 
@@ -68,6 +71,85 @@ func TestDialog_OnDismissRequestReturnsWhetherToClose(t *testing.T) {
 	}
 	if asked != 2 {
 		t.Errorf("OnDismissRequest ran %d times, want 2", asked)
+	}
+}
+
+func TestDialog_EscapeAfterButtonDisablesItself(t *testing.T) {
+	for _, action := range []string{"click", "enter"} {
+		t.Run(action, func(t *testing.T) {
+			tt, ctx := newPlace(t)
+			outer, asked := 0, 0
+			overlay.ShowDialog(ctx, func(func()) core.Widget {
+				return overlay.Dialog{Title: "Outer", OnDismissRequest: func() bool {
+					outer++
+					return true
+				}}
+			})
+			tt.Settle()
+			previous := tt.Tree().Focused()
+			var state *wtest.SwapState
+			saving, allow := false, false
+			overlay.ShowDialog(ctx, func(func()) core.Widget {
+				return wtest.Swap{State: &state, Build: func() core.Widget {
+					var save func()
+					if !saving {
+						save = func() { state.SetState(func() { saving = true }) }
+					}
+					return overlay.Dialog{Title: "Draft", OnDismissRequest: func() bool {
+						asked++
+						return allow
+					}, Actions: []core.Widget{control.Button{Label: "Save", Autofocus: true, OnPress: save}}}
+				}}
+			})
+			tt.Settle()
+			if action == "click" {
+				tt.Tap("Save")
+			} else {
+				tt.Key(input.KeyEnter, 0)
+			}
+			tt.Settle()
+			if !saving || !open(tt) || previous == nil {
+				t.Fatal("expected an open draft saving over a focused dialog")
+			}
+			tt.Key(input.KeyEscape, 0)
+			tt.Tree().DispatchKey(core.KeyEvent{Key: input.KeyEscape, Repeat: true})
+			tt.Settle()
+			if asked != 1 || !open(tt) || outer != 0 {
+				t.Fatalf("held Escape: asked %d, draft open %v, outer asked %d", asked, open(tt), outer)
+			}
+			allow = true
+			escape(tt)
+			if asked != 2 || open(tt) || outer != 0 || tt.Tree().Focused() != previous {
+				t.Fatalf("second Escape: asked %d, draft open %v, outer asked %d, focus restored %v",
+					asked, open(tt), outer, tt.Tree().Focused() == previous)
+			}
+		})
+	}
+}
+
+func TestDialog_ChildHandlesEscapeFirst(t *testing.T) {
+	tt, ctx := newPlace(t)
+	handled := false
+	overlay.ShowDialog(ctx, func(func()) core.Widget {
+		return overlay.Dialog{Title: "Draft", Content: interact.Focus{
+			Enabled: true, Autofocus: true, Child: basic.Text{Content: "Edit"},
+			OnKey: func(e *core.KeyEvent) bool {
+				if e.Key != input.KeyEscape || handled {
+					return false
+				}
+				handled = true
+				return true
+			},
+		}}
+	})
+	tt.Settle()
+	escape(tt)
+	if !handled || !open(tt) {
+		t.Fatal("first Escape should reach the child alone")
+	}
+	escape(tt)
+	if open(tt) {
+		t.Fatal("second Escape should dismiss the dialog")
 	}
 }
 
