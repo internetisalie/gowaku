@@ -87,10 +87,10 @@ type pressableState struct {
 	core.StateBase
 	hovered, pressed, focused, shown bool
 
-	// The callbacks are made once, so that Build makes no closures.
-	enter, exit, down, cancel, tap, press func()
-	key                                   func(e *core.KeyEvent) bool
-	focus, show                           func(focused bool)
+	// Only the pointer activation captures the rendered action.
+	enter, exit, down, cancel, press func()
+	key                              func(e *core.KeyEvent) bool
+	focus, show                      func(focused bool)
 }
 
 // CreateState implements core.StatefulWidget.
@@ -102,10 +102,6 @@ func (s *pressableState) InitState() {
 	s.exit = func() { s.set(&s.hovered, false) }
 	s.down = func() { s.set(&s.pressed, true) }
 	s.cancel = func() { s.set(&s.pressed, false) }
-	s.tap = func() {
-		s.set(&s.pressed, false)
-		s.activate()
-	}
 	s.key = func(e *core.KeyEvent) bool {
 		if !kit.Activates(e) {
 			return false
@@ -147,7 +143,12 @@ func (s *pressableState) Build(core.BuildContext) core.Widget {
 		state.Hovered, state.Pressed, state.Focused = s.hovered, s.pressed, s.focused
 		state.FocusVisible = s.focused && s.shown
 		cursor = input.CursorHand
-		down, cancel, tap, key, press = s.down, s.cancel, s.tap, s.key, s.press
+		down, cancel, key, press = s.down, s.cancel, s.key, s.press
+		activate := p.OnPress
+		tap = func() {
+			s.set(&s.pressed, false)
+			activate()
+		}
 	} else {
 		semState |= semantics.Disabled
 	}

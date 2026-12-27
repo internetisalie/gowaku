@@ -10,7 +10,56 @@ import (
 	"github.com/bankai-tensei/gowaku/geom"
 	"github.com/bankai-tensei/gowaku/gowakutest"
 	"github.com/bankai-tensei/gowaku/input"
+	"github.com/bankai-tensei/gowaku/layout"
 )
+
+func TestGestureDetector_PressActions(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		clicks int
+		want   string
+	}{
+		{"tap", 1, "old old-at "},
+		{"double", 2, "old-double "},
+		{"disabled", 1, ""},
+		{"cancelled", 1, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got string
+			button := func(name string) interact.GestureDetector {
+				return interact.GestureDetector{
+					OnTap: func() { got += name + " " },
+					OnTapAt: func(p layout.Tap) {
+						if p.Pos.X != 20 {
+							t.Errorf("tap at %v, want release position", p.Pos)
+						}
+						got += name + "-at "
+					},
+					OnDoubleTap: func() { got += name + "-double " },
+				}
+			}
+			r := button("old").CreateRenderObject().(*layout.RenderGesture)
+			core.LayoutChild(r, geom.Tight(geom.Size{W: 100, H: 40}))
+			r.HandlePointer(&core.PointerEvent{Kind: core.PointerDown, Button: input.ButtonPrimary, Clicks: tc.clicks, Pos: geom.Offset{X: 18}})
+			if tc.name == "disabled" {
+				interact.GestureDetector{}.UpdateRenderObject(r)
+			}
+			button("new").UpdateRenderObject(r)
+			if tc.name == "cancelled" {
+				r.HandlePointer(&core.PointerEvent{Kind: core.PointerCancel, Button: input.ButtonPrimary})
+			}
+			r.HandlePointer(&core.PointerEvent{Kind: core.PointerUp, Button: input.ButtonPrimary, Pos: geom.Offset{X: 20}})
+			if got != tc.want {
+				t.Errorf("release ran %q, want %q", got, tc.want)
+			}
+			r.HandlePointer(&core.PointerEvent{Kind: core.PointerDown, Button: input.ButtonPrimary, Clicks: 1})
+			r.HandlePointer(&core.PointerEvent{Kind: core.PointerUp, Button: input.ButtonPrimary, Pos: geom.Offset{X: 20}})
+			if got != tc.want+"new new-at " {
+				t.Errorf("fresh press: %q", got)
+			}
+		})
+	}
+}
 
 // gestureLog records what a GestureDetector reports.
 type gestureLog struct {

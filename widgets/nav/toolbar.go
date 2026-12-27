@@ -329,11 +329,10 @@ func (s *toolbarState) button(i int, it *ToolbarItem) core.Widget {
 		shortcut: act.Shortcut.String(), tabStop: s.current == i, ref: &s.refs[i], onKey: s.key,
 	}
 	if b.enabled {
+		invoke := act.OnInvoke
 		b.onPress = func(bool) {
 			s.moveStop(i)
-			if f := s.Widget().(Toolbar).Items[i].Action.OnInvoke; f != nil {
-				f()
-			}
+			invoke()
 		}
 	}
 	return b
@@ -462,7 +461,7 @@ func (s *toolbarButtonState) Build(ctx core.BuildContext) core.Widget {
 				OnTapCancel: s.Release,
 				OnTap: func() {
 					s.Release()
-					s.Widget().(toolbarButton).onPress(false)
+					b.onPress(false)
 				},
 				Child: body,
 			},

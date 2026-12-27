@@ -57,9 +57,6 @@ type radioState struct {
 	behavior.Control
 	choose motion.Implicit
 	chosen *motion.Value[float32]
-	// pick runs OnSelect of the current widget; made once, as the widget
-	// changes under it.
-	pick func()
 }
 
 // CreateState implements core.StatefulWidget.
@@ -70,11 +67,6 @@ func (s *radioState) InitState() {
 	s.Attach(&s.StateBase)
 	s.choose.Attach(&s.StateBase, func() { kit.Rebuild(&s.StateBase) })
 	s.chosen = motion.Track(&s.choose, kit.OnOff(s.Widget().Selected), motion.LerpFloat)
-	s.pick = func() {
-		if w := s.Widget(); w.OnSelect != nil && !w.Selected {
-			w.OnSelect()
-		}
-	}
 	s.follow()
 }
 
@@ -141,9 +133,14 @@ func (s *radioState) Build(ctx core.BuildContext) core.Widget {
 		// SelectionItem, AT-SPI as checked.
 		sem.State = semantics.Selected
 	}
+	pick := func() {
+		if w.OnSelect != nil && !w.Selected {
+			w.OnSelect()
+		}
+	}
 	if !w.grouped {
 		s.PassEnter = w.PassEnter
-		return s.Wrap(sem, enabled, s.pick, row)
+		return s.Wrap(sem, enabled, pick, row)
 	}
 	if !enabled {
 		sem.State |= semantics.Disabled
@@ -151,7 +148,7 @@ func (s *radioState) Build(ctx core.BuildContext) core.Widget {
 		return sem
 	}
 	// The group has the focus and the keys; the row takes the pointer.
-	sem.OnTap = s.pick
+	sem.OnTap = pick
 	sem.Child = interact.MouseRegion{
 		OnEnter: func() { s.Hover(true) },
 		OnExit:  func() { s.Hover(false) },
@@ -160,7 +157,7 @@ func (s *radioState) Build(ctx core.BuildContext) core.Widget {
 			OnTapCancel: s.Release,
 			OnTap: func() {
 				s.Release()
-				s.pick()
+				pick()
 			},
 			Child: row,
 		},
@@ -246,8 +243,7 @@ func (w *RadioGroup[T]) step(i, d int) int {
 	return -1
 }
 
-func (s *radioGroupState[T]) pick(i int) {
-	w := s.Widget()
+func (s *radioGroupState[T]) pick(w RadioGroup[T], i int) {
 	if !w.enabled(i) {
 		return
 	}
@@ -265,12 +261,12 @@ func (s *radioGroupState[T]) key(e *core.KeyEvent) bool {
 	w := s.Widget()
 	switch e.Key {
 	case input.KeyUp, input.KeyLeft:
-		s.pick(w.step(s.cursor, -1))
+		s.pick(w, w.step(s.cursor, -1))
 	case input.KeyDown, input.KeyRight:
-		s.pick(w.step(s.cursor, 1))
+		s.pick(w, w.step(s.cursor, 1))
 	case input.KeySpace:
 		if !e.Repeat {
-			s.pick(s.cursor)
+			s.pick(w, s.cursor)
 		}
 	default:
 		return false
@@ -307,7 +303,7 @@ func (s *radioGroupState[T]) Build(ctx core.BuildContext) core.Widget {
 		var pick func()
 		if w.enabled(i) {
 			usable = true
-			pick = func() { s.pick(i) }
+			pick = func() { s.pick(w, i) }
 		}
 		rows[i] = Radio{
 			Selected: i == sel, Label: o.Label, OnSelect: pick,

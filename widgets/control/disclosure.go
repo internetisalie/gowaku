@@ -140,19 +140,20 @@ func (s *disclosureState) retarget() {
 }
 
 // setOpen asks for the state open.
-func (s *disclosureState) setOpen(open bool) {
+func (s *disclosureState) setOpen(open bool, change func(bool)) {
 	if open == s.isOpen() {
 		return
 	}
-	if f := s.Widget().OnChange; f != nil {
-		f(open)
+	if change != nil {
+		change(open)
+		return
+	}
+	if s.Widget().OnChange != nil {
 		return
 	}
 	s.SetState(func() { s.open = open })
 	s.retarget()
 }
-
-func (s *disclosureState) toggle() { s.setOpen(!s.isOpen()) }
 
 // Build implements core.State.
 func (s *disclosureState) Build(ctx core.BuildContext) core.Widget {
@@ -178,15 +179,16 @@ func (s *disclosureState) Build(ctx core.BuildContext) core.Widget {
 		}},
 	})
 	state := semantics.Collapsed
-	if s.isOpen() {
+	open := s.isOpen()
+	if open {
 		state = semantics.Expanded
 	}
 	sem := interact.Semantics{
 		Role: semantics.RoleButton, Label: w.Title, State: state,
-		OnExpand:   func() { s.setOpen(true) },
-		OnCollapse: func() { s.setOpen(false) },
+		OnExpand:   func() { s.setOpen(true, w.OnChange) },
+		OnCollapse: func() { s.setOpen(false, w.OnChange) },
 	}
-	header := s.Wrap(sem, true, s.toggle, face)
+	header := s.Wrap(sem, true, func() { s.setOpen(!open, w.OnChange) }, face)
 	body := disclosureBody{factor: shown, child: basic.Padding{
 		Insets: geom.Insets{Left: disclosureIndent, Top: theme.Space4, Bottom: theme.Space8},
 		Child:  w.Child,

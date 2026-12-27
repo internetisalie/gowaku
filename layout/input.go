@@ -58,6 +58,9 @@ type RenderGesture struct {
 	OnDragEnd    func(pos geom.Offset)
 
 	pressed, pressedSecondary bool
+	// A rebuild can replace the actions while the pointer is held.
+	// Release belongs to the actions visible when the press began.
+	held tapActions
 	// The press in progress: where it went down, where the pointer was last,
 	// whether it is the second of a double click, and whether it became a drag.
 	downPos, lastPos geom.Offset
@@ -69,6 +72,20 @@ type RenderGesture struct {
 	longStart   time.Duration
 	longStarted bool
 	longFired   bool
+}
+
+type tapActions struct {
+	tap, double func()
+	at          func(Tap)
+}
+
+// SetTapActions updates the handlers for the next press. Disabling taps
+// cancels a held activation, even if re-enabled before release.
+func (r *RenderGesture) SetTapActions(tap func(), at func(Tap), double func()) {
+	r.OnTap, r.OnTapAt, r.OnDoubleTap = tap, at, double
+	if tap == nil && at == nil && double == nil {
+		r.held = tapActions{}
+	}
 }
 
 // The long press: how long it takes, and how far the pointer may move. A
@@ -149,6 +166,7 @@ func (r *RenderGesture) HandlePointer(e *core.PointerEvent) {
 	switch e.Kind {
 	case core.PointerDown:
 		r.pressed, r.dragging, r.longFired = true, false, false
+		r.held = tapActions{tap: r.OnTap, at: r.OnTapAt, double: r.OnDoubleTap}
 		r.downPos, r.lastPos = e.Pos, e.Pos
 		r.double = r.OnDoubleTap != nil && e.Clicks > 1 && e.Clicks%2 == 0
 		e.Handled = true
@@ -168,6 +186,8 @@ func (r *RenderGesture) HandlePointer(e *core.PointerEvent) {
 			return
 		}
 		r.pressed = false
+		held := r.held
+		r.held = tapActions{}
 		r.stopLongPress()
 		if r.dragging {
 			r.move(e.Pos)
@@ -182,18 +202,21 @@ func (r *RenderGesture) HandlePointer(e *core.PointerEvent) {
 		inside := e.Pos.X >= 0 && e.Pos.Y >= 0 && e.Pos.X < sz.W && e.Pos.Y < sz.H
 		switch {
 		case inside && r.double:
-			r.OnDoubleTap()
-		case inside:
-			if r.OnTap != nil {
-				r.OnTap()
+			if held.double != nil {
+				held.double()
 			}
-			if r.OnTapAt != nil {
-				r.OnTapAt(Tap{Pos: e.Pos, Modifiers: e.Modifiers})
+		case inside:
+			if held.tap != nil {
+				held.tap()
+			}
+			if held.at != nil {
+				held.at(Tap{Pos: e.Pos, Modifiers: e.Modifiers})
 			}
 		case r.OnCancel != nil:
 			r.OnCancel()
 		}
 	case core.PointerCancel:
+		r.held = tapActions{}
 		r.stopLongPress()
 		if !r.pressed {
 			return

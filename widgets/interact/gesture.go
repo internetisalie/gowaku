@@ -92,8 +92,8 @@ func (g GestureDetector) CreateRenderObject() core.RenderObject {
 // UpdateRenderObject implements core.RenderWidget.
 func (g GestureDetector) UpdateRenderObject(ro core.RenderObject) {
 	r := ro.(*layout.RenderGesture)
-	r.OnDown, r.OnDownAt, r.OnTap, r.OnTapAt = g.OnTapDown, g.OnTapDownAt, g.OnTap, g.OnTapAt
-	r.OnDoubleTap, r.OnCancel = g.OnDoubleTap, g.OnTapCancel
+	r.OnDown, r.OnDownAt, r.OnCancel = g.OnTapDown, g.OnTapDownAt, g.OnTapCancel
+	r.SetTapActions(g.OnTap, g.OnTapAt, g.OnDoubleTap)
 	r.OnSecondaryTapAt, r.OnPinch, r.OnLongPress = g.OnSecondaryTapAt, g.OnPinch, g.OnLongPress
 	r.OnDragStart, r.OnDragUpdate, r.OnDragEnd = g.OnDragStart, g.OnDragUpdate, g.OnDragEnd
 }
