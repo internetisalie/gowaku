@@ -438,6 +438,40 @@ func TestMarkdown_ImageProvider(t *testing.T) {
 	}
 }
 
+func TestMarkdown_ImageLink(t *testing.T) {
+	const dest = "https://example.com"
+	for _, tc := range []struct {
+		name, source string
+		tap          bool
+		want         ImageLink
+	}{
+		{"active", "[![logo](logo.png)](https://example.com)", true, dest},
+		{"inactive", "[![logo](logo.png)](https://example.com)", false, ""},
+		{"plain", "![logo](logo.png)", true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var tapped string
+			m := Markdown{Source: tc.source, ImageProvider: func(string, string) core.Widget {
+				return basic.Builder{Content: func(ctx core.BuildContext) core.Widget {
+					link, ok := core.DependOn[ImageLink](ctx)
+					if link != tc.want || ok != (tc.want != "") {
+						t.Errorf("ImageLink = %q, %t; want %q", link, ok, tc.want)
+					}
+					return basic.Text{Content: "picture"}
+				}}
+			}}
+			if tc.tap {
+				m.OnLinkTap = func(url string) { tapped = url }
+			}
+			tt := gowakutest.New(t, m, gowakutest.Options{})
+			tt.Tap("picture")
+			if tapped != string(tc.want) {
+				t.Errorf("followed %q, want %q", tapped, tc.want)
+			}
+		})
+	}
+}
+
 func TestMarkdown_LinkedImage(t *testing.T) {
 	var got string
 	tt := gowakutest.New(t, Markdown{Source: "[![logo](logo.png)](https://example.com)", OnLinkTap: func(u string) { got = u }}, gowakutest.Options{})

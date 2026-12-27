@@ -14,6 +14,11 @@ import (
 	"github.com/bankai-tensei/gowaku/widgets/interact"
 )
 
+// ImageLink is the destination of the active link around an image. A widget
+// returned by ImageProvider can use core.DependOn[ImageLink](ctx) to leave
+// activation to the link. An inactive link supplies no destination.
+type ImageLink string
+
 // pictureGap is the space between pictures that the source separates with
 // white space, as the badges of a README.
 const pictureGap = theme.Space4
@@ -293,6 +298,7 @@ func (b *builder) linked(w core.Widget, alt, dest string) core.Widget {
 	if label == "" {
 		label = dest
 	}
+	w = core.Inherited[ImageLink]{Value: ImageLink(dest), Child: w}
 	return interact.Pressable{
 		Role:    semantics.RoleLink,
 		Label:   label,

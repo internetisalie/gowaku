@@ -98,7 +98,8 @@ type Markdown struct {
 	// <picture> is the one for the current theme, and a widget for an <img>
 	// with both a width and a height is shown at that size. It is how an app
 	// shows remote pictures, such as badges, which the package never fetches;
-	// without it they show their alternative text.
+	// without it they show their alternative text. See ImageLink for images
+	// whose enclosing link handles activation.
 	ImageProvider func(src, alt string) core.Widget
 	// Highlight colors a code block: it returns the spans of code in order,
 	// whose texts joined must be code, as text.Span with the colors and
