@@ -34,6 +34,7 @@ type selection struct {
 	// dragging is set between a press that put the anchor down and its
 	// release.
 	dragging bool
+	copyText func(p basic.SelectableText, start, end int) string
 	// menuOpen keeps the selection while the menu of the area has the focus.
 	menuOpen bool
 	// goal is where Up and Down try to stay along the lines, relative to the
@@ -194,7 +195,11 @@ func (s *selection) text() string {
 		if k > i0 {
 			b.WriteString(s.paras[k].SelectionBreak())
 		}
-		b.WriteString(t[start:end])
+		if s.copyText != nil {
+			b.WriteString(s.copyText(s.paras[k], start, end))
+		} else {
+			b.WriteString(t[start:end])
+		}
 	}
 	return b.String()
 }

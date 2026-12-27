@@ -43,6 +43,10 @@ import (
 type SelectionArea struct {
 	core.StatefulBase
 	Child core.Widget
+	// CopyText supplies the text to copy for each selected paragraph.
+	// The byte range [start, end) refers to p.Text(). The area still joins
+	// the parts with SelectionBreak. Nil copies the selected text unchanged.
+	CopyText func(p basic.SelectableText, start, end int) string
 }
 
 // CreateState implements core.StatefulWidget.
@@ -66,6 +70,7 @@ func (s *selectionAreaState) Dispose() {
 // Build implements core.State.
 func (s *selectionAreaState) Build(ctx core.BuildContext) core.Widget {
 	th := basic.ThemeOf(ctx)
+	s.sel.copyText = s.Widget().CopyText
 	var onMenu func(geom.Offset)
 	if _, ok := core.Lookup[*overlay.Host](ctx); ok {
 		onMenu = s.openMenu

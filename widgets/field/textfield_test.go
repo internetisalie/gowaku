@@ -140,6 +140,35 @@ func TestTextField_Clipboard(t *testing.T) {
 	h.expect("hellohello")
 }
 
+func TestTextField_OnPaste(t *testing.T) {
+	var c InputController
+	var h *fieldHarness
+	calls := 0
+	h = newField(t, Input{Value: "first", Controller: &c, OnPaste: func(text func() string) bool {
+		calls++
+		if calls == 1 {
+			return true
+		}
+		if text() != "two\nlines" {
+			t.Fatal("expected original clipboard text")
+		}
+		h.host.Clipboard = "later"
+		return false
+	}})
+	h.Key(input.KeyA, input.ModControl)
+	h.host.Clipboard = "two\nlines"
+	h.Key(input.KeyV, input.ModControl)
+	h.expect("first")
+	h.expectSelection(0, 5)
+	c.Paste()
+	h.expect("two lines")
+	c.Undo()
+	h.expect("first")
+	if calls != 2 {
+		t.Fatalf("handled %d pastes, want 2", calls)
+	}
+}
+
 func TestTextField_SingleLineFlattensPaste(t *testing.T) {
 	h := newField(t, Input{})
 	h.host.Clipboard = "a\r\nb\nc"

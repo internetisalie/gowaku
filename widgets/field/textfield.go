@@ -2,6 +2,7 @@ package field
 
 import (
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -110,6 +111,11 @@ type Input struct {
 	// OnChange runs after every edit. Text an IME is still converting does not
 	// count as an edit.
 	OnChange func(string)
+	// OnPaste can handle a paste before it replaces the selection. Return
+	// true to consume it, for example when pasting an image. Call text
+	// during the callback only if needed. The first call reads the clipboard;
+	// returning false inserts that same text with the usual field rules.
+	OnPaste func(text func() string) bool
 	// OnSubmit runs when Enter is pressed in a single-line field, or in a
 	// Multiline one with SubmitOnEnter. Without it, Enter submits the Form the
 	// field is in, if any. Shift+Enter submits a single-line field as well, as
@@ -1083,6 +1089,17 @@ func (r *RenderEditable) HandleKey(e *core.KeyEvent) bool {
 	return kit.TypingKey(e, r.Composition != nil)
 }
 
+func (r *RenderEditable) pasteText() (string, bool) {
+	read := r.Host().ClipboardText
+	if handle := r.field.OnPaste; handle != nil {
+		read = sync.OnceValue(read)
+		if handle(read) {
+			return "", false
+		}
+	}
+	return read(), true
+}
+
 // shortcut runs the Ctrl combinations of the clipboard, selection and history.
 func (r *RenderEditable) shortcut(key input.KeyCode, shift bool) bool {
 	a, b := r.Selection()
@@ -1103,7 +1120,9 @@ func (r *RenderEditable) shortcut(key input.KeyCode, shift bool) bool {
 		}
 	case input.KeyV:
 		if r.editable() {
-			r.insert(r.Host().ClipboardText(), kit.EditOther)
+			if text, insert := r.pasteText(); insert {
+				r.insert(text, kit.EditOther)
+			}
 		}
 	case input.KeyZ:
 		switch {

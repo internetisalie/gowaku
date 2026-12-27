@@ -138,6 +138,23 @@ func (h *areaHarness) selectionRects() []geom.Rect {
 	return out
 }
 
+func TestSelectionArea_CopyText(t *testing.T) {
+	area := SelectionArea{Child: basic.Column{Cross: layout.CrossStart, Children: []core.Widget{
+		basic.Text{Content: "alpha beta"}, basic.Text{Content: "gamma"}, basic.Text{Content: "delta epsilon"},
+	}}}
+	area.CopyText = func(p basic.SelectableText, start, end int) string {
+		return "[" + p.Text()[start:end] + "]"
+	}
+	h := newArea(t, area)
+	ps := h.paragraphs()
+	h.drag(at(ps[2], 5), at(ps[0], 6))
+	h.wantCopy("[beta]\n[gamma]\n[delta]")
+	area.CopyText = nil
+	h.swap(area)
+	h.frame()
+	h.wantCopy("beta\ngamma\ndelta")
+}
+
 func TestSelectionArea_DragAcrossParagraphs(t *testing.T) {
 	h := newArea(t, column(
 		basic.Text{Content: "alpha beta"},

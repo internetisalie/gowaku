@@ -261,10 +261,13 @@ func (c *InputController) Cut() {
 	}
 }
 
-// Paste puts the text of the clipboard in place of the selection.
+// Paste puts the text of the clipboard in place of the selection unless
+// Input.OnPaste handles it.
 func (c *InputController) Paste() {
 	if r := c.field(); r != nil {
-		c.Insert(r.Host().ClipboardText())
+		if text, insert := r.pasteText(); insert {
+			c.Insert(text)
+		}
 	}
 }
 
