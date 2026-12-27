@@ -176,6 +176,80 @@ func TestTextField_SingleLineFlattensPaste(t *testing.T) {
 	h.expect("a b c")
 }
 
+func TestTextField_OnKey(t *testing.T) {
+	handled := 0
+	h := newField(t, Input{Multiline: true, OnKey: func(key input.KeyCode, mods input.Modifiers) bool {
+		if key == input.KeyEnter && mods == input.ModControl {
+			handled++
+			return true
+		}
+		return false
+	}})
+	h.Key(input.KeyEnter, input.ModControl)
+	h.expect("")
+	h.Key(input.KeyEnter, 0)
+	h.expect("\n")
+	if handled != 1 {
+		t.Fatalf("handled %d keys, want 1", handled)
+	}
+}
+
+func TestTextField_ExpandTyped(t *testing.T) {
+	h := newField(t, Input{ExpandTyped: func(before, typed string) (int, string) {
+		if typed == ">" {
+			return 1, "→"
+		}
+		return 0, typed
+	}})
+	h.typeText("é")
+	h.typeText(">") // One byte would split the preceding rune.
+	h.expect("é>")
+	h.typeText("-")
+	h.typeText(">")
+	h.expect("é>→")
+	h.Key(input.KeyZ, input.ModControl)
+	h.expect("é>-")
+}
+
+func TestTextField_Predict(t *testing.T) {
+	suffix := "ple"
+	h := newField(t, Input{Predict: func(string) string { return suffix }})
+	h.typeText("ap")
+	r := h.field()
+	h.tree.Tick(time.Second)
+	h.tree.Tick(time.Second + 149*time.Millisecond)
+	if r.suggestion != "" {
+		t.Fatal("suggestion appeared before the pause")
+	}
+	h.tree.Tick(time.Second + 150*time.Millisecond)
+	h.frame()
+	h.expect("ap")
+	if r.suggestion != "ple" {
+		t.Fatal("missing suggestion")
+	}
+	h.Key(input.KeyTab, 0)
+	h.expect("apple")
+	h.Key(input.KeyEscape, 0)
+	h.tree.Tick(2 * time.Second)
+	h.tree.Tick(3 * time.Second)
+	if r.suggestion != "" || r.prediction != nil {
+		t.Fatal("Escape left a pending suggestion")
+	}
+	h.Key(input.KeyZ, input.ModControl)
+	h.expect("ap")
+	h.typeText("p")
+	h.tree.Tick(4 * time.Second)
+	h.tree.Tick(5 * time.Second)
+	if r.suggestion != suffix {
+		t.Fatal("missing second suggestion")
+	}
+	suffix = "le"
+	h.Key(input.KeyTab, 0)
+	if r.Text() != "app" {
+		t.Fatal("Tab accepted a changed suggestion")
+	}
+}
+
 func TestTextField_EnterSubmitsOrBreaksLines(t *testing.T) {
 	var submitted string
 	h := newField(t, Input{Value: "x", OnSubmit: func(s string) { submitted = s }})

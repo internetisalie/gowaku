@@ -116,6 +116,18 @@ type Input struct {
 	// during the callback only if needed. The first call reads the clipboard;
 	// returning false inserts that same text with the usual field rules.
 	OnPaste func(text func() string) bool
+	// OnKey gets first choice of a key outside IME composition. Return
+	// true to handle it or false to leave the usual field behavior in place.
+	OnKey func(input.KeyCode, input.Modifiers) bool
+	// ExpandTyped can replace a suffix of the text before the selection
+	// together with the newly typed text, as a single undoable edit.
+	// Return the byte count to remove and the replacement, or (0, typed)
+	// for ordinary typing. A count outside the text or inside a rune is ignored.
+	ExpandTyped func(before, typed string) (int, string)
+	// Predict offers a suffix after a short pause in typing at the end of
+	// the text. It is painted only. Tab accepts a still-current suggestion;
+	// Escape dismisses it. Obscured fields never offer suggestions.
+	Predict func(text string) string
 	// OnSubmit runs when Enter is pressed in a single-line field, or in a
 	// Multiline one with SubmitOnEnter. Without it, Enter submits the Form the
 	// field is in, if any. Shift+Enter submits a single-line field as well, as
@@ -416,6 +428,9 @@ func (e editable) UpdateRenderObject(ro core.RenderObject) {
 	r := ro.(*RenderEditable)
 	old := r.field
 	r.field, r.onFocus = e.field, e.onFocus
+	if e.field.Predict == nil || e.field.Obscure || !r.editable() || old.Controller != e.field.Controller {
+		r.cancelPrediction()
+	}
 	if old.Controller != e.field.Controller {
 		if old.Controller != nil {
 			old.Controller.remember(r)
@@ -450,6 +465,7 @@ func (e editable) UpdateRenderObject(ro core.RenderObject) {
 	if e.field.Value != r.value {
 		r.value = e.field.Value
 		if e.field.Value != r.Content {
+			r.cancelPrediction()
 			r.setText(e.field.Value)
 			r.history.Clear()
 			r.invalidate()
@@ -466,6 +482,9 @@ func (e editable) UpdateRenderObject(ro core.RenderObject) {
 // which leaves out the composition, unless their name says display.
 type RenderEditable struct {
 	core.RenderBase
+	suggestion string
+	prediction *core.Ticker
+
 	shaper *text.Shaper
 	field  Input
 	look   fieldLook
@@ -732,6 +751,15 @@ func (r *RenderEditable) Paint(cv *paint.Canvas, off geom.Offset) {
 		c := r.caretBar(r.shown().CaretRect(r.displayCaret()))
 		cv.DrawRRect(geom.RRectAll(c.Translate(origin), 0), paint.Paint{Color: r.look.caret})
 	}
+	if r.suggestion != "" && r.canPredict() {
+		c := r.shown().CaretRect(r.Caret)
+		at := origin.Add(geom.Offset{X: c.X, Y: c.Y})
+		suffix := r.shaper.Shape(r.suggestion, r.field.Style).Layout(100000)
+		runs := suffix.Runs()
+		for i := range runs {
+			cv.DrawGlyphs(&runs[i], at, r.look.placeholder)
+		}
+	}
 	cv.Restore()
 	r.tellIME()
 }
@@ -856,6 +884,7 @@ func (r *RenderEditable) FocusChanged(focused bool) {
 		return
 	}
 	if !focused {
+		r.cancelPrediction()
 		r.commitComposition()
 	}
 	r.focused = focused
@@ -890,11 +919,22 @@ func (r *RenderEditable) HandleText(s string) {
 	if utf8.RuneCountInString(s) == 1 {
 		kind = kit.EditTyping
 	}
+	if expand := r.field.ExpandTyped; expand != nil && !r.field.Obscure {
+		a, b := r.Selection()
+		n, replacement := expand(r.Content[:a], s)
+		if n >= 0 && n <= a && charStart(r.Content, a-n) == a-n && (n != 0 || replacement != s) {
+			r.replace(a-n, b, r.sanitize(replacement), kit.EditOther)
+			r.schedulePrediction()
+			return
+		}
+	}
 	r.insert(s, kind)
+	r.schedulePrediction()
 }
 
 // HandleComposition implements core.FocusTarget.
 func (r *RenderEditable) HandleComposition(c *input.Composition) {
+	r.cancelPrediction()
 	if c == nil && r.Composition == nil || c != nil && !r.editable() {
 		return
 	}
@@ -936,6 +976,7 @@ func (r *RenderEditable) splice(a, b int, s string) {
 
 // changed reports an edit that is complete, selection included.
 func (r *RenderEditable) changed() {
+	r.cancelPrediction()
 	r.goalOK = false
 	r.invalidate()
 	r.showCaret()
@@ -956,6 +997,7 @@ func (r *RenderEditable) selectionMoved() {
 		return
 	}
 	r.reported = sel
+	r.cancelPrediction()
 	if c := r.field.Controller; c != nil {
 		c.remember(r)
 	}
@@ -1064,6 +1106,26 @@ func (r *RenderEditable) offsetAt(pos geom.Offset) int {
 
 // HandleKey implements core.FocusTarget.
 func (r *RenderEditable) HandleKey(e *core.KeyEvent) bool {
+	if handle := r.field.OnKey; handle != nil && r.Composition == nil && handle(e.Key, e.Modifiers) {
+		r.cancelPrediction()
+		return true
+	}
+	if r.prediction != nil || r.suggestion != "" {
+		suffix := r.suggestion
+		r.cancelPrediction()
+		if e.Modifiers == 0 {
+			switch e.Key {
+			case input.KeyEscape:
+				return true
+			case input.KeyTab:
+				if suffix != "" && r.canPredict() && r.field.Predict(r.Content) == suffix {
+					r.insert(suffix, kit.EditOther)
+					r.schedulePrediction()
+					return true
+				}
+			}
+		}
+	}
 	if r.laidOut == nil || r.stale {
 		r.shape()
 	}
