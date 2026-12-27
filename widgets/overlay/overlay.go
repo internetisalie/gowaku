@@ -361,7 +361,7 @@ func (s *dialogRouteState) Build(ctx core.BuildContext) core.Widget {
 		v = 1
 	}
 	scrim := th.Color.Scrim
-	return kit.ModalScope{
+	scope := kit.ModalScope{
 		Active:         s.controller.Status() != motion.Reversing,
 		BlockSemantics: true,
 		Child: interact.Focus{
@@ -385,6 +385,10 @@ func (s *dialogRouteState) Build(ctx core.BuildContext) core.Widget {
 			}}},
 		},
 	}
+	// A button can disable itself and leave no focus to bubble Escape
+	// from. Keep the same key handler as a fallback inside this modal.
+	scope.Child = shortcuts{onShortcut: s.key, child: scope.Child}
+	return scope
 }
 
 // Dialog is the card of a dialog. Put it in ShowDialog, which hides the page
