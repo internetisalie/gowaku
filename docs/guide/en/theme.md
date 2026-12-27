@@ -189,6 +189,77 @@ func highlight(ctx gowaku.BuildContext) geom.Color {
 
 `theme.WithExtension` does the same for a single `*theme.Theme`. Both return copies and leave the original as it was. Reading an extension does not allocate, so it is fine in `Build`.
 
+## A library with tokens of its own
+
+An application often puts several widget libraries together: charts from one, a window frame from another. Each has colors and sizes that the standard tokens do not cover, and the application wants to set them. This needs neither a registry nor a global variable. The theme already goes down the tree, and it finds an extension by its Go type.
+
+### In the library
+
+Export one type for the tokens, one function that derives them from a theme, and read them through one function of your own:
+
+```go
+package charts
+
+// Style holds what the standard tokens do not cover.
+type Style struct {
+	Bar, BarText, Grid geom.Color
+	BarWidth           float32
+}
+
+// StyleFrom returns the style that fits th.
+func StyleFrom(th *theme.Theme) Style {
+	return Style{
+		Bar:      th.Color.Accent,
+		BarText:  th.Color.OnAccent,
+		Grid:     th.Color.Hair,
+		BarWidth: theme.Space12,
+	}
+}
+
+// styleOf returns the application's style if it gave one, or one that fits its theme.
+func styleOf(th *theme.Theme) Style {
+	if s, ok := theme.Extension[Style](th); ok {
+		return s
+	}
+	return StyleFrom(th)
+}
+```
+
+A widget calls `styleOf(basic.ThemeOf(ctx))` in its `Build`.
+
+### In the application
+
+The application needs nothing to get a look that fits. To change something, start from what the library derives and set the fields that should differ:
+
+```go
+func appTheme() theme.Set {
+	set := theme.FromAccent(geom.Hex(0x2f8f5b))
+	light, dark := charts.StyleFrom(set.Light), charts.StyleFrom(set.Dark)
+	light.BarWidth, dark.BarWidth = 20, 20
+	return theme.WithExtensionPair(set, light, dark)
+}
+```
+
+Each further library adds one more `WithExtensionPair`. The libraries need not know of each other. Only the application knows them all, so this is the one place where they meet.
+
+### Rules for a library
+
+- **Derive the default from the theme. Never use fixed colors for it.** An application that does not know your style exists still gets one that follows its accent and its brightness. A fixed blue would stand out in a green application, and could be unreadable in the other brightness.
+- **Export the function that derives it.** An extension replaces the whole value, not single fields. An application that writes `charts.Style{BarWidth: 20}` gets no colors at all, so it needs a complete value to start from.
+- **Use a named struct of your own.** The type is the key: `charts.Style` and `frame.Style` never collide. A shared type, such as a plain `geom.Color`, would.
+- **Hold only what the standard tokens lack.** If a widget simply wants the color of a line, it reads `th.Color.Hair`. Every token of your own is one more that an application has to know.
+- **Name a token for what it does,** as the standard ones are: `Grid`, not `LightGray`.
+- **Read the style from the theme in `Build`.** Do not keep it in a package variable. The theme can change while the application runs, and a part of the window can have its own.
+
+### Rules for an application
+
+- **Set styles once, where the theme is made,** not at single widgets. A look that is set in many places can no longer be changed in one.
+- **Make the whole set in one function.** A derived style belongs to the theme it came from. When the accent changes through `SetTheme`, call the function again with the new accent instead of adding the old extension to the new set.
+
+### Extensions written in a script
+
+A script has no Go types, so it cannot bring a style of its own. Give it names instead, such as `caption` or `danger`, and let the host turn each into a token. Scripts then always match the application.
+
 ## Icons
 
 Package `icons` holds 24 common icons as `*paint.Path` on the 24 unit grid of `basic.Icon`: `Folder`, `File`, `Document`, `Image`, `Search`, `Plus`, `Minus`, `Close`, `Check`, the four chevrons, `Settings`, `Trash`, `Edit`, `Copy`, `Home`, `Star`, `Info`, `Warning`, `Error`, `Menu` and `More`. They are drawn with a line 1.75 units wide with round ends, like the icons the widgets draw themselves, and take the color they are given. The same paths go into `SidebarItem.Icon`, `BreadcrumbItem.Icon`, `Button.Icon` and the `Tree.IconOf` of a file tree.
