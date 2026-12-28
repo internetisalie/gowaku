@@ -144,7 +144,7 @@ Buttons without a background use 8 for left and right padding. With 16, the gap 
 
 **New components**
 
-- `SegmentedControl`: 2 to 4 choices, such as switching appearance. The selected plate slides on a spring.
+- `SegmentedControl`: 2 to 4 choices, such as switching appearance. The selected plate slides on a spring; `SegmentedStyle.Underline` draws only the labels and a line under the chosen segment instead of the ground and plate.
 - `Group` and `GroupRow`: an inset list. Name on the left, control on the right.
 - `Sidebar` and `SidebarItem`: selection is an `AccentTint` surface, and the chosen row sets its content in the colors of `Colors.OnTint`. A `Detail` is a second line in `Caption` and `Ink2`, cut to one line.
 - `Steps`: where a flow of steps is. Circles of 24 and names, joined by lines 2 thick. Done steps and the current one have `Accent` circles, the steps ahead `Fill` circles and `Ink2` names, and only the name of the current step is bold.

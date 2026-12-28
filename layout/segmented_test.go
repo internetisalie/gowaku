@@ -61,3 +61,22 @@ func TestRenderSegmented_SharesWidthWithoutShrinkingLabels(t *testing.T) {
 		})
 	}
 }
+
+// The underline look lets the segments fill the height a parent gives, with
+// their labels centered inside.
+func TestRenderSegmented_UnderlineFillsHeight(t *testing.T) {
+	r := &RenderSegmented{Underline: true}
+	label := &segmentTestLabel{width: 30}
+	r.children = []core.RenderObject{label}
+	size := core.LayoutChild(r, Constraints{MinW: 100, MaxW: 100, MinH: 80, MaxH: 80})
+	if size != (geom.Size{W: 100, H: 80}) {
+		t.Fatalf("size = %+v, want 100 by 80", size)
+	}
+	if got := label.Size(); got != (geom.Size{W: 30, H: 80}) {
+		t.Errorf("label size = %+v, want 30 by 80", got)
+	}
+	wantX := float32(segmentInset) + (96-30)/2
+	if got := label.Offset(); got != (geom.Offset{X: wantX}) {
+		t.Errorf("label offset = %+v, want x %v and y 0", got, wantX)
+	}
+}

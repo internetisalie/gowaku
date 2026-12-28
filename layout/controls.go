@@ -13,9 +13,10 @@ const (
 	sliderTrack        = 4
 	sliderThumb        = 18
 
-	segmentInset    = 2
-	segmentPadding  = 12
-	segmentVertical = 3
+	segmentInset     = 2
+	segmentPadding   = 12
+	segmentVertical  = 3
+	segmentUnderline = 2
 
 	scrollBarThickness = 12
 	scrollBarThumb     = 6
@@ -119,14 +120,21 @@ func (r *RenderSlider) drag(x float32) {
 }
 
 // RenderSegmented lays out the choices of a segmented control side by side at one
-// width, with a plate that slides under the selected one. The segments share the
-// available width, giving up padding before their labels would have to shrink.
+// width, with a plate that slides under the selected one, or an underline when
+// Underline is set. The segments share the available width, giving up padding
+// before their labels would have to shrink.
 type RenderSegmented struct {
 	core.RenderBase
 	// Plate is the place of the plate, in segments. It moves between whole numbers.
 	Plate float32
 	// Track and PlateColor fill the ground and the plate.
 	Track, PlateColor geom.Color
+	// Underline draws no ground, border or plate: only the children and a line
+	// along the bottom edge under the chosen segment.
+	Underline bool
+	// UnderlineColor is the color of the underline. A transparent one draws no
+	// line.
+	UnderlineColor geom.Color
 	// Grounds fill segments under the plate, each in its shape: the first color
 	// is that of the first segment. One without any alpha draws nothing.
 	Grounds []geom.Color
@@ -178,6 +186,14 @@ func (r *RenderSegmented) Layout(c Constraints) geom.Size {
 		r.segment = max(widest, (size.W-2*segmentInset)/n)
 	}
 	for i, child := range r.children {
+		if r.Underline {
+			sz := core.LayoutChild(child, Constraints{MaxW: geom.Inf, MinH: size.H, MaxH: size.H})
+			child.SetOffset(geom.Offset{
+				X: segmentInset + float32(i)*r.segment + (r.segment-sz.W)/2,
+				Y: 0,
+			})
+			continue
+		}
 		sz := child.Size()
 		child.SetOffset(geom.Offset{
 			X: segmentInset + float32(i)*r.segment + (r.segment-sz.W)/2,
@@ -190,10 +206,12 @@ func (r *RenderSegmented) Layout(c Constraints) geom.Size {
 // Paint implements core.RenderObject.
 func (r *RenderSegmented) Paint(cv *paint.Canvas, off geom.Offset) {
 	sz := r.Size()
-	cv.DrawRRect(geom.RRectAll(geom.Rect{X: off.X, Y: off.Y, W: sz.W, H: sz.H}, r.Radius), paint.Paint{Color: r.Track})
-	if r.Border.A > 0 {
-		edge := geom.Rect{X: off.X + 0.5, Y: off.Y + 0.5, W: sz.W - 1, H: sz.H - 1}
-		cv.DrawRRect(geom.RRectAll(edge, r.Radius-0.5), paint.Paint{Stroke: &paint.Stroke{Width: 1, Color: r.Border}})
+	if !r.Underline {
+		cv.DrawRRect(geom.RRectAll(geom.Rect{X: off.X, Y: off.Y, W: sz.W, H: sz.H}, r.Radius), paint.Paint{Color: r.Track})
+		if r.Border.A > 0 {
+			edge := geom.Rect{X: off.X + 0.5, Y: off.Y + 0.5, W: sz.W - 1, H: sz.H - 1}
+			cv.DrawRRect(geom.RRectAll(edge, r.Radius-0.5), paint.Paint{Stroke: &paint.Stroke{Width: 1, Color: r.Border}})
+		}
 	}
 	// If the labels alone cannot fit, keep them at their measured widths and
 	// keep the overflowing content from painting over neighboring widgets.
@@ -201,6 +219,21 @@ func (r *RenderSegmented) Paint(cv *paint.Canvas, off geom.Offset) {
 		cv.Save()
 		cv.ClipRect(geom.Rect{X: off.X, Y: off.Y, W: sz.W, H: sz.H})
 		defer cv.Restore()
+	}
+	if r.Underline {
+		if r.UnderlineColor.A > 0 {
+			line := geom.Rect{
+				X: off.X + segmentInset + r.Plate*r.segment + r.segment*r.Sink/2,
+				Y: off.Y + sz.H - segmentUnderline,
+				W: r.segment * (1 - r.Sink),
+				H: segmentUnderline,
+			}
+			cv.DrawRRect(geom.RRect{Rect: line}, paint.Paint{Color: r.UnderlineColor})
+		}
+		for _, child := range r.children {
+			child.Paint(cv, off.Add(child.Offset()))
+		}
+		return
 	}
 	height := sz.H - 2*segmentInset
 	// place is the shape of a plate at a segment, shrunk by sink.

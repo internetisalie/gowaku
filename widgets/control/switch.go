@@ -314,8 +314,9 @@ func (p sliderPaint) UpdateRenderObject(ro core.RenderObject) {
 	r.MarkNeedsPaint()
 }
 
-// SegmentedControl picks one of a few choices, with a plate that slides to it. It
-// takes the place of a row of radio buttons. Without OnChange it is disabled.
+// SegmentedControl picks one of a few choices, with a plate that slides to it or,
+// with Style.Underline, an underline. It takes the place of a row of radio
+// buttons. Without OnChange it is disabled.
 type SegmentedControl struct {
 	core.StatefulBase
 	// Options are the labels of the segments. Segments, when it has any,
@@ -357,10 +358,17 @@ type SegmentedStyle struct {
 	// Border outlines the ground with a line of one pixel.
 	Border geom.Color
 	// KeepPlate draws the plate under the chosen segment of a control without
-	// OnChange, which otherwise shows it by its ink alone.
+	// OnChange, which otherwise shows it by its ink alone. With Underline, it
+	// draws the line instead.
 	KeepPlate bool
 	// Small shows labels in the caption size and icons at 14.
 	Small bool
+	// Underline draws no ground, border or plate: only the labels and a line
+	// two high under the chosen segment, as wide as that segment.
+	Underline bool
+	// UnderlineColor is the color of the line Underline draws. Zero uses the
+	// accent ink of the theme.
+	UnderlineColor geom.Color
 }
 
 // segments returns the segments of w: Segments, or one per option.
@@ -490,6 +498,13 @@ func (s *segmentedState) Build(ctx core.BuildContext) core.Widget {
 		case i == w.Selected:
 			ink, body = c.Ink, weight
 		}
+		if w.Style.Underline && !off && i != w.Selected && i < len(s.glow) {
+			if g := s.glow[i].Get(); g >= 1 {
+				ink = c.Ink
+			} else if g > 0 {
+				ink = motion.LerpColor(ink, c.Ink, g)
+			}
+		}
 		var state semantics.State
 		if i == w.Selected {
 			state = semantics.Selected
@@ -518,6 +533,9 @@ func (s *segmentedState) Build(ctx core.BuildContext) core.Widget {
 		} else {
 			face = basic.Text{Content: seg.Label, Style: kit.Colored(body, ink)}
 		}
+		if w.Style.Underline {
+			face = basic.Align{Alignment: layout.AlignCenter, Child: face}
+		}
 		labels[i] = interact.Semantics{Role: semantics.RoleRadio, Label: seg.Label, State: state, OnTap: pick, Child: face}
 	}
 	plate := c.Card
@@ -531,6 +549,13 @@ func (s *segmentedState) Build(ctx core.BuildContext) core.Widget {
 	if w.Style.Plate != (geom.Color{}) {
 		plate = w.Style.Plate
 	}
+	line := c.AccentInk
+	if w.Style.UnderlineColor != (geom.Color{}) {
+		line = w.Style.UnderlineColor
+	}
+	if !enabled && !w.Style.KeepPlate {
+		line = geom.Color{}
+	}
 	grounds := make([]geom.Color, min(len(s.glow), len(segs)))
 	for i := range grounds {
 		grounds[i] = c.Fill.WithAlpha(c.Fill.A * s.glow[i].Get())
@@ -539,8 +564,9 @@ func (s *segmentedState) Build(ctx core.BuildContext) core.Widget {
 		grounds: grounds,
 		plate:   s.plate.Value(), track: track, color: plate, shadows: th.Color.Shadows(theme.LiftKnob),
 		radius: th.Radius.Control, children: labels, border: w.Style.Border,
-		skip: func(i int) bool { return i >= 0 && i < len(segs) && segs[i].Disabled },
-		sink: plateSink * geom.Clamp32(s.Sink.Value(), 0, 1),
+		skip:      func(i int) bool { return i >= 0 && i < len(segs) && segs[i].Disabled },
+		sink:      plateSink * geom.Clamp32(s.Sink.Value(), 0, 1),
+		underline: w.Style.Underline, line: line,
 	}
 	if !enabled {
 		body.shadows = nil
@@ -586,6 +612,8 @@ type segmentedPaint struct {
 	track, color        geom.Color
 	grounds             []geom.Color
 	border              geom.Color
+	underline           bool
+	line                geom.Color
 	skip                func(int) bool
 	shadows             []paint.BoxShadow
 	onSelect            func(int)
@@ -601,6 +629,7 @@ func (p segmentedPaint) apply(r *layout.RenderSegmented) {
 	r.Plate, r.Track, r.PlateColor, r.Shadows, r.Radius, r.Sink = p.plate, p.track, p.color, p.shadows, p.radius, p.sink
 	r.OnSelect, r.OnPress, r.OnHover = p.onSelect, p.onPress, p.onHover
 	r.Border, r.Skip, r.Grounds = p.border, p.skip, p.grounds
+	r.Underline, r.UnderlineColor = p.underline, p.line
 }
 
 // CreateRenderObject implements core.RenderWidget.
