@@ -22,7 +22,7 @@ func TestGestureDetector_PressActions(t *testing.T) {
 		{"tap", 1, "old old-at "},
 		{"double", 2, "old-double "},
 		{"disabled", 1, ""},
-		{"cancelled", 1, ""},
+		{"canceled", 1, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var got string
@@ -45,7 +45,7 @@ func TestGestureDetector_PressActions(t *testing.T) {
 				interact.GestureDetector{}.UpdateRenderObject(r)
 			}
 			button("new").UpdateRenderObject(r)
-			if tc.name == "cancelled" {
+			if tc.name == "canceled" {
 				r.HandlePointer(&core.PointerEvent{Kind: core.PointerCancel, Button: input.ButtonPrimary})
 			}
 			r.HandlePointer(&core.PointerEvent{Kind: core.PointerUp, Button: input.ButtonPrimary, Pos: geom.Offset{X: 20}})
